@@ -1,0 +1,6 @@
+<% content_for :title, "作品を編集" %>
+<h1 class="page-title mb-6">作品を編集</h1>
+
+<% entry_path = event_entry_path(@event.slug, @entry, category: @category.category_name) %>
+<%= render "form", entry: @entry, category: @category, submit_label: "更新する",
+                   url: entry_path, back_path: entry_path, saved_images: @saved_images %>

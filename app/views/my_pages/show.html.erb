@@ -26,6 +26,9 @@
                   <% targets.each do |target| %>
                     <li class="py-2">
                       <p class="font-bold"><%= link_to_if target[:path], target.fetch(:title), target[:path], class: "text-link" %></p>
+                      <% if target[:edit_path] %>
+                        <%= link_to "編集", target[:edit_path], class: "text-sm text-link", aria: { label: "「#{target.fetch(:title)}」を編集" } %>
+                      <% end %>
                       <% if target[:name] %>
                         <p class="mb-2 text-sm text-tokyu-ink-soft last:mb-0"><%= target[:name] %></p>
                       <% end %>
