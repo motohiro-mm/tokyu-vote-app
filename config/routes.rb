@@ -27,7 +27,7 @@ Rails.application.routes.draw do
     get "talk_votes/completions", to: "talk_votes#completions"
 
     # 結果の詳細は投票対象ごとに1つなので、対象の下に単数リソースとして置く
-    resources :entries, only: [ :index, :show, :new, :create ] do
+    resources :entries, only: [ :index, :show, :new, :create, :edit, :update ] do
       resource :result, only: :show, module: :entries
     end
     resources :votes, only: [ :create, :destroy ]

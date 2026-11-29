@@ -15,7 +15,13 @@ class MyPagesController < ApplicationController
     end
 
     @votes_by_event = group_by_event(entry_votes + talk_votes)
-    @entries_by_event = group_by_event(current_user.entries.includes(:event, :category).order(:id).map { |entry| entry_item(entry) })
+    @entries_by_event = group_by_event(current_user.entries.includes(:event, :category).order(:id).map do |entry|
+      item = entry_item(entry)
+      if item[:path] && entry.event.open?
+        item[:edit_path] = edit_event_entry_path(entry.event.slug, entry, category: entry.category.category_name)
+      end
+      item
+    end)
   end
 
   private

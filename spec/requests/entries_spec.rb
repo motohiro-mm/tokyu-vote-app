@@ -156,6 +156,7 @@ RSpec.describe "エントリー", type: :request do
     expect(response).to redirect_to event_entries_completions_path(event.slug, category: "food")
     follow_redirect!
     expect(response.body).to include("登録が完了しました")
+    expect(Nokogiri::HTML(response.body).at_css("main a[href='#{mypage_path}']").text).to eq("マイページで登録内容を確認する")
   end
 
   it "読み込めないHEICが含まれる場合は登録しない" do
@@ -242,6 +243,110 @@ RSpec.describe "エントリー", type: :request do
     get new_event_entry_path(event.slug, category: "beer")
 
     expect(response).to have_http_status(:not_found)
+  end
+
+  describe "登録済みの作品の編集" do
+    let(:entry) { create(:entry, event: event, category: food, user: user, title: "唐揚げ", description: "しょうゆ味") }
+    let(:entry_path) { event_entry_path(event.slug, entry, category: "food") }
+    let(:edit_path) { edit_event_entry_path(event.slug, entry, category: "food") }
+
+    before do
+      entry.images.attach(io: StringIO.new(Rails.root.join("public/icon.png").binread), filename: "original.png")
+    end
+
+    it "登録内容をフォームに表示し、作品名と説明を更新しても画像と投票を保持する" do
+      vote = create(:vote, entry: entry, comment: "おいしかった")
+      original = entry.images.attachments.sole
+
+      get edit_path
+      expect(response).to have_http_status(:ok)
+      form = Nokogiri::HTML(response.body).at_css("main form")
+      expect(form["action"]).to eq(entry_path)
+      expect(form.at_css('input[name="_method"]')["value"]).to eq("patch")
+      expect(form.at_css('input[name="entry[title]"]')["value"]).to eq("唐揚げ")
+      expect(form.at_css('textarea[name="entry[description]"]').text.strip).to eq("しょうゆ味")
+      expect(form.at_css('img[alt="登録済みの画像 1"]')["src"]).to end_with("/original.png")
+
+      patch entry_path, params: { entry: { title: "塩唐揚げ", description: "塩味" } }
+
+      expect(response).to have_http_status(:see_other)
+      expect(response).to redirect_to(entry_path)
+      expect(entry.reload).to have_attributes(title: "塩唐揚げ", description: "塩味")
+      expect(entry.images.attachments).to eq([ original ])
+      expect(entry.votes).to contain_exactly(vote)
+    end
+
+    it "登録済みの画像を差し替え、選んだ画像をサムネイルにする" do
+      png = Rails.root.join("public/icon.png")
+      photos = %w[first.png second.png].map { |name| Rack::Test::UploadedFile.new(png, "image/png", true, original_filename: name) }
+
+      patch entry_path, params: { entry: { images: photos }, thumbnail_index: "1" }
+
+      expect(response).to redirect_to(entry_path)
+      expect(entry.reload.images.sort_by(&:id).map { |image| image.filename.to_s }).to eq(%w[second.png first.png])
+    end
+
+    it "既存の画像IDが送られた場合は更新せず、入力内容と登録済みの画像を編集画面に出す" do
+      other_entry = create(:entry, event: event, category: food)
+      other_entry.images.attach(io: StringIO.new(Rails.root.join("public/icon.png").binread), filename: "other.png")
+      original = entry.images.attachments.sole
+
+      expect {
+        patch entry_path, params: { entry: { title: "修正した名前", images: [ other_entry.images.blobs.sole.signed_id ] } }
+      }.not_to change(ActiveStorage::Attachment, :count)
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(response.body).to include("画像に読み込めないファイルが含まれています", "修正した名前", "/original.png")
+      expect(entry.reload.title).to eq("唐揚げ")
+      expect(entry.images.attachments).to eq([ original ])
+    end
+
+    it "画像を保存できなかった場合は作品名と元の画像を保持する" do
+      original = entry.images.blobs.sole
+      png = Rails.root.join("public/icon.png")
+      photos = %w[first.png second.png].map { |name| Rack::Test::UploadedFile.new(png, "image/png", true, original_filename: name) }
+      service = original.service
+      uploaded_keys = []
+      allow(service).to receive(:upload).and_wrap_original do |upload, key, io, **options|
+        raise Errno::ENOSPC if uploaded_keys.any?
+
+        upload.call(key, io, **options)
+        uploaded_keys << key
+      end
+
+      expect {
+        patch entry_path, params: { entry: { title: "変更", images: photos } }
+      }.not_to change(ActiveStorage::Blob, :count)
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(response.body).to include("画像を保存できませんでした")
+      expect(entry.reload.title).to eq("唐揚げ")
+      expect(entry.images.blobs).to eq([ original ])
+      expect(original.download).to eq(png.binread)
+      expect(service.exist?(uploaded_keys.sole)).to be(false)
+    end
+
+    it "他の参加者が登録した作品は編集できない" do
+      sign_in(create(:user))
+
+      get edit_path
+      expect(response).to have_http_status(:not_found)
+
+      patch entry_path, params: { entry: { title: "変更" } }
+      expect(response).to have_http_status(:not_found)
+      expect(entry.reload.title).to eq("唐揚げ")
+    end
+
+    it "結果公開後は本人でも編集できない" do
+      event.closed!
+
+      get entry_path
+      expect(Nokogiri::HTML(response.body).at_css("main a[href='#{edit_path}']")).to be_nil
+
+      patch entry_path, params: { entry: { title: "変更" } }
+      expect(response).to redirect_to(event_path(event.slug))
+      expect(entry.reload.title).to eq("唐揚げ")
+    end
   end
 end
 

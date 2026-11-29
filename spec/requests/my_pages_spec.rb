@@ -73,10 +73,13 @@ RSpec.describe "マイページ", type: :request do
     expect(section.text).to include(event.title, "飯王")
     expect(section.text).not_to include("他の人のプリン")
     expect(section.at_css("a").text).to eq("自家製プリン")
+    edit_path = edit_event_entry_path(event.slug, entry, category: :food)
+    expect(section.at_css("a[href='#{edit_path}']").text).to eq("編集")
 
     get section.at_css("a")["href"]
     expect(response).to have_http_status(:ok)
     expect(response.body).to include("カラメルはほろ苦め")
+    expect(Nokogiri::HTML(response.body).at_css("main a[href='#{edit_path}']").text).to eq("作品を編集")
   end
 
   it "slug が未設定の開催回も履歴をリンクなしで表示する" do
