@@ -153,3 +153,27 @@ gh api users/<ユーザー名> --jq .id
 ```bash
 bin/kamal app exec -d staging --reuse 'bin/rails "admin:grant[数値 ID]"'
 ```
+
+## 結果を HTML に書き出す（アーカイブ）
+
+結果を公開した回（状態が「結果公開」か「終了」）を、静的な HTML 一式として書き出す（`lib/archive_export.rb`）。書き出したフォルダを Cloudflare Workers の静的配信に置くと、`/archives/<slug>/` で公開できる。終了した回の `/events/<slug>/...` は、Rails が `/archives/<slug>/...` へ転送する。
+
+```bash
+bin/rails "export:archive[<slug>]"
+```
+
+`storage/archives/<slug>/` に次のファイルができる。前回書き出したその回のフォルダは消して作り直す（ほかの回のフォルダには触らない）。
+
+| ファイル | 公開後の URL |
+|---|---|
+| `index.html` | `/archives/<slug>/`（回のトップ） |
+| `results.html` | `/archives/<slug>/results`（全部門の結果。`?category=food` が付いていればその部門までスクロールする） |
+| `entries/<id>/result.html` | `/archives/<slug>/entries/<id>/result` |
+| `talks/<id>/result.html` | `/archives/<slug>/talks/<id>/result` |
+| `assets/` | CSS・JS・ロゴ・画像の縮小版（元ファイルは入れない） |
+
+リンクと画像はすべて相対パスにしている。Workers は `/archives/<slug>/results` への要求に `results.html` をそのまま返すため、ファイル名は URL の末尾に `.html` を付けた形にしている。
+
+**作業の順番**: 管理画面で状態を「終了」にすると、その直後から Rails が `/events/<slug>/...` を `/archives/<slug>/...` へ転送する。先に終了にすると、転送先がまだ無くて 404 になる。「結果公開」のまま書き出す → Workers に置いて `/archives/<slug>/` を開けるか確かめる → 最後に「終了」にする、の順で行う。
+
+DB だけを戻して `storage/` を戻していないと、画像のファイルが見つからずに止まる（前回の書き出しはそのまま残る）。手元で書き出すときは、DB と画像の両方を戻してから行う。
