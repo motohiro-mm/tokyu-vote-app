@@ -156,7 +156,9 @@ bin/kamal app exec -d staging --reuse 'bin/rails "admin:grant[数値 ID]"'
 
 ## 結果を HTML に書き出す（アーカイブ）
 
-結果を公開した回（状態が「結果公開」か「終了」）を、静的な HTML 一式として書き出す（`lib/archive_export.rb`）。書き出したフォルダを Cloudflare Workers の静的配信に置くと、`/archives/<slug>/` で公開できる。終了した回の `/events/<slug>/...` は、Rails が `/archives/<slug>/...` へ転送する。
+結果を公開した回（状態が「結果公開」か「終了」）を、静的な HTML 一式として書き出す（`lib/archive_export.rb`）。書き出したフォルダを Cloudflare Workers の静的配信に置くと、`/archives/<slug>/` で公開できる。
+
+書き出しは状態の変更とは別の操作で、状態は変わらない。管理画面のイベント詳細の「HTML に書き出す」から行う。手元ではコマンドでもよい（先に Tailwind の CSS をビルドする）。
 
 ```bash
 bin/rails "export:archive[<slug>]"
@@ -174,6 +176,6 @@ bin/rails "export:archive[<slug>]"
 
 リンクと画像はすべて相対パスにしている。Workers は `/archives/<slug>/results` への要求に `results.html` をそのまま返すため、ファイル名は URL の末尾に `.html` を付けた形にしている。
 
-**作業の順番**: 管理画面で状態を「終了」にすると、その直後から Rails が `/events/<slug>/...` を `/archives/<slug>/...` へ転送する。先に終了にすると、転送先がまだ無くて 404 になる。「結果公開」のまま書き出す → Workers に置いて `/archives/<slug>/` を開けるか確かめる → 最後に「終了」にする、の順で行う。
+**転送との関係**: 今は、状態を「終了」にした回の `/events/<slug>/...` を Rails が `/archives/<slug>/...` へ転送する。書き出しはこの転送とは独立しているが、先に終了にすると転送先がまだ無くて 404 になる。「結果公開」のまま書き出す → Workers に置いて `/archives/<slug>/` を開けるか確かめる → 転送を始める（今は「終了」にする）、の順で行う。
 
 DB だけを戻して `storage/` を戻していないと、画像のファイルが見つからずに止まる（前回の書き出しはそのまま残る）。手元で書き出すときは、DB と画像の両方を戻してから行う。

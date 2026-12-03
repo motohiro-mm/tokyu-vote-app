@@ -5,7 +5,7 @@ namespace :export do
   task :archive, [ :slug ] => [ :environment, "tailwindcss:build" ] do |_task, args|
     abort "イベントの slug を指定してください（例: bin/rails \"export:archive[17]\"）" if args[:slug].blank?
 
-    archive = ArchiveExport.new(args[:slug]).export!
+    archive = ArchiveExport.for_slug(args[:slug]).export!
 
     puts "書き出しました: #{archive.dir}"
     puts "  ページ: #{archive.page_count} 件"

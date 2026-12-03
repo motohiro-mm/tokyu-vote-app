@@ -16,7 +16,7 @@ RSpec.describe ArchiveExport do
   after { FileUtils.rm_rf(root) }
 
   def export
-    described_class.new(event.slug, root: root).export!
+    described_class.new(event, root: root).export!
   end
 
   def html_files
@@ -195,7 +195,21 @@ RSpec.describe ArchiveExport do
     expect { export }.not_to raise_error
   end
 
+  it "スラッグが未設定の回は書き出さない" do
+    event.update_columns(slug: nil)
+
+    expect { export }.to raise_error(ArchiveExport::Error, /スラッグが未設定/)
+  end
+
+  it "前回書き出した日時を返し、まだ書き出していなければ nil を返す" do
+    expect(described_class.exported_at(event, root: root)).to be_nil
+
+    export
+
+    expect(described_class.exported_at(event, root: root)).to be_within(1.minute).of(Time.current)
+  end
+
   it "存在しない slug ではエラーにする" do
-    expect { described_class.new("missing", root: root) }.to raise_error(ArchiveExport::Error, /見つかりません/)
+    expect { described_class.for_slug("missing", root: root) }.to raise_error(ArchiveExport::Error, /見つかりません/)
   end
 end

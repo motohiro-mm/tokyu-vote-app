@@ -88,6 +88,20 @@
   <% end %>
 </div>
 
+<% if @event.results_published? %>
+  <div class="card mb-8" id="archive">
+    <h2 class="section-title mb-2">HTML に書き出す</h2>
+    <p class="mb-2 text-sm text-tokyu-ink-soft">
+      結果を静的な HTML として <code>storage/archives/<%= @event.slug %>/</code> に書き出します。前回の書き出しは作り直します。
+    </p>
+    <p class="mb-4 text-sm text-tokyu-ink-soft">
+      前回の書き出し: <%= @archived_at ? l(@archived_at, format: :long) : "まだありません" %>
+    </p>
+    <%= button_to "書き出す", admin_event_archive_path(@event), class: "btn-primary",
+                form: { data: { turbo_confirm: "結果を HTML に書き出します。よろしいですか？" } } %>
+  </div>
+<% end %>
+
 <div class="text-center">
 
   <%= link_to "一覧に戻る", admin_events_path, class: "btn-secondary" %>

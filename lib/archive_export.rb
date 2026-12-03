@@ -1,4 +1,4 @@
-# 結果を公開した回を、静的な HTML 一式として storage/archives/<slug>/ に書き出す（export:archive）。
+# 結果を公開した回を、静的な HTML 一式として storage/archives/<slug>/ に書き出す（管理画面のイベント詳細、または export:archive）。
 # 書き出したフォルダは Cloudflare Workers の静的配信で /archives/<slug>/ として公開する。
 # Workers は /archives/17/results への要求に results.html をリダイレクトせずに返すため、
 # Rails と同じ URL で開けるよう、ページは「URL の末尾 + .html」のファイル名にする。
@@ -45,9 +45,27 @@ class ArchiveExport
 
   attr_reader :event, :dir
 
-  def initialize(slug, root: Rails.root.join(ROOT))
-    @event = Event.find_by(slug: slug.to_s)
-    raise Error, "イベントが見つかりません: #{slug}" unless @event
+  def self.default_root
+    Rails.root.join(ROOT)
+  end
+
+  def self.for_slug(slug, **)
+    event = Event.find_by(slug: slug.to_s)
+    raise Error, "イベントが見つかりません: #{slug}" unless event
+
+    new(event, **)
+  end
+
+  # 前回書き出した日時。まだ書き出していなければ nil
+  def self.exported_at(event, root: default_root)
+    dir = Pathname(root).join(event.slug.to_s)
+    dir.mtime if event.slug.present? && dir.directory?
+  end
+
+  # 書き出せるかは「結果を公開しているか」だけで決め、終了（アーカイブへの転送）とは切り離す
+  def initialize(event, root: self.class.default_root)
+    @event = event
+    raise Error, "スラッグが未設定のイベントは書き出せません。編集画面でスラッグを設定してください" if @event.slug.blank?
     raise Error, "結果を公開していないイベントは書き出せません（#{@event.status_label}）" unless @event.results_published?
 
     @dir = Pathname(root).join(@event.slug)
