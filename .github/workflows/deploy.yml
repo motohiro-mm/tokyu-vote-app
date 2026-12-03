@@ -6,7 +6,7 @@
 # ログについて: GitHub は run ステップの env の「名前」を必ず表示し、Secrets 由来の値は *** に置き換える。
 # 「デプロイする」の DEBUG 行は Kamal が流す Docker のビルドログで、手元での実行と同じもの。
 # サードパーティのアクションはタグではなくコミット SHA で固定する（タグは差し替えられる）。
-# SSH 秘密鍵と master.key を扱うため、改ざんされたアクションに渡さない。更新は Dependabot が行う。
+# SSH 秘密鍵と master.key を扱うため、改ざんされたアクションに渡さない。Dependabot は休止中なので、再開するまで更新は手で行う。
 name: Deploy
 
 on:
@@ -41,7 +41,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Ruby と Kamal を用意する
-        uses: ruby/setup-ruby@be3c7df29b3349ec6bcfc6b4792f1cf9f5237d18 # v1.343.0
+        uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1.345.0
         with:
           bundler-cache: true
 
