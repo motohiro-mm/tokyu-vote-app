@@ -1,0 +1,17 @@
+<%# 静的に配ると ?category= で部門を切り替えられないため、全部門を 1 ページに並べ、部門名の id へ飛べるようにする。
+    部門ごとの見出しを h1 にすると大見出しが部門の数だけ並ぶので、回の名前を h1、部門を h2 にする %>
+<% content_for :title, "#{@event.title}の結果" %>
+<h1 class="mb-2 text-center text-sm text-tokyu-ink-soft"><%= @event.title %><% if @event.held_on %>（<%= l(@event.held_on, format: :long) %>）<% end %></h1>
+
+<% @results.each do |result| %>
+  <section id="<%= result.category.category_name %>" class="mb-12 scroll-mt-4">
+    <h2 class="page-title mb-6"><%= result.category.label %>の結果</h2>
+    <%= render "results/result", result: result %>
+  </section>
+<% end %>
+
+<div class="text-center">
+
+  <%= link_to "戻る", event_path(@event.slug), class: "btn-secondary" %>
+
+</div>
