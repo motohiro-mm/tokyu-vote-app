@@ -33,8 +33,8 @@ RSpec.describe "backup:zip" do
 
   it "DB と添付画像を 1 つの zip に入れる" do
     entry = create(:entry, title: "唐揚げ")
-    entry.image.attach(io: StringIO.new("png-bytes"), filename: "karaage.png", content_type: "image/png")
-    key = entry.image.blob.key
+    entry.images.attach(io: StringIO.new("png-bytes"), filename: "karaage.png", content_type: "image/png")
+    key = entry.images.blobs.sole.key
 
     expect { run_task(output_path) }.to output(/zip を作りました.*Active Storage のファイル: 1 件/m).to_stdout
 

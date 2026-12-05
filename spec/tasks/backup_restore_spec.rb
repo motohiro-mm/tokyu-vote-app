@@ -90,18 +90,18 @@ RSpec.describe "backup:restore" do
     end
   end
 
-  it "空の DB と storage に行と画像を戻し、checksum が一致する" do
+  it "空の DB と storage に行と複数の画像を戻し、checksum が一致する" do
     entry = create(:entry, title: "唐揚げ")
-    entry.image.attach(io: StringIO.new("png-bytes"), filename: "karaage.png", content_type: "image/png")
-    key = entry.image.blob.key
+    images = %w[icon.png ogp.png].to_h { |name| [ name, Rails.root.join("public", name).binread ] }
+    entry.images.attach(images.map { |name, bytes| { io: StringIO.new(bytes), filename: name } })
+    original_paths = entry.images.blobs.map { |blob| blob.service.path_for(blob.key) }
     user_name = entry.user.name
     event_title = entry.event.title
-    original_image = entry.image.blob.service.path_for(key)
 
     zip_task.invoke(zip_path)
     Zip::File.open(zip_path) { |zip| zip.rename("db/#{db_file_name}", "db/production.sqlite3") }
     entry.update!(title: "改ざん")
-    File.binwrite(original_image, "tampered")
+    original_paths.each { |path| File.binwrite(path, "tampered") }
 
     with_empty_destination do |db_path, storage_root|
       SQLite3::Database.open(db_path) do |db|
@@ -111,30 +111,31 @@ RSpec.describe "backup:restore" do
         db.execute("CREATE TABLE events (id integer)")
       end
 
-      expect { task.invoke(zip_path) }.to output(/zip を戻しました.*integrity_check: ok.*Active Storage のファイル: 1 件/m).to_stdout
+      expect { task.invoke(zip_path) }.to output(/zip を戻しました.*integrity_check: ok.*Active Storage のファイル: 2 件/m).to_stdout
 
       restored = Entry.find(entry.id)
       expect(restored.title).to eq "唐揚げ"
       expect(restored.user.name).to eq user_name
       expect(restored.event.title).to eq event_title
-      expect(restored.image.download).to eq "png-bytes"
-
-      blob = restored.image.blob
-      file = blob.service.path_for(key)
-      expect(file).to start_with("#{storage_root}/")
-      expect(Digest::MD5.file(file).base64digest).to eq blob.checksum
-      expect(blob.checksum).to eq Digest::MD5.base64digest("png-bytes")
+      blobs = restored.images.blobs.index_by { |blob| blob.filename.to_s }
+      expect(blobs.transform_values(&:download)).to eq(images)
+      blobs.each_value do |blob|
+        file = blob.service.path_for(blob.key)
+        expect(file).to start_with("#{storage_root}/")
+        expect(Digest::MD5.file(file).base64digest).to eq blob.checksum
+      end
       expect(File.expand_path(ActiveRecord::Base.connection_db_config.database)).to eq File.expand_path(db_path)
     end
 
     expect(entry.reload.title).to eq "改ざん"
-    expect(File.binread(original_image)).to eq "tampered"
+    expect(original_paths.map { |path| File.binread(path) }).to eq([ "tampered", "tampered" ])
   end
 
   it "既存データがあると FORCE なしで止まる" do
     entry = create(:entry, title: "唐揚げ")
-    entry.image.attach(io: StringIO.new("png-bytes"), filename: "karaage.png", content_type: "image/png")
-    image = entry.image.blob.service.path_for(entry.image.blob.key)
+    entry.images.attach(io: StringIO.new("png-bytes"), filename: "karaage.png", content_type: "image/png")
+    blob = entry.images.blobs.sole
+    image = blob.service.path_for(blob.key)
     zip_task.invoke(zip_path)
     entry.update!(title: "改ざん")
     File.binwrite(image, "tampered")
@@ -146,8 +147,9 @@ RSpec.describe "backup:restore" do
 
   it "FORCE=1 では既存の DB と画像を上書きする" do
     entry = create(:entry, title: "唐揚げ")
-    entry.image.attach(io: StringIO.new("png-bytes"), filename: "karaage.png", content_type: "image/png")
-    image = entry.image.blob.service.path_for(entry.image.blob.key)
+    entry.images.attach(io: StringIO.new("png-bytes"), filename: "karaage.png", content_type: "image/png")
+    blob = entry.images.blobs.sole
+    image = blob.service.path_for(blob.key)
     zip_task.invoke(zip_path)
     entry.update!(title: "改ざん")
     File.binwrite(image, "tampered")
@@ -157,13 +159,14 @@ RSpec.describe "backup:restore" do
 
     expect { task.invoke(zip_path) }.to output(/integrity_check: ok/).to_stdout
     expect(entry.reload.title).to eq "唐揚げ"
-    expect(entry.image.download).to eq "png-bytes"
+    expect(entry.images.blobs.sole.download).to eq "png-bytes"
   end
 
   it "production では止まる" do
     entry = create(:entry, title: "唐揚げ")
-    entry.image.attach(io: StringIO.new("png-bytes"), filename: "karaage.png", content_type: "image/png")
-    image = entry.image.blob.service.path_for(entry.image.blob.key)
+    entry.images.attach(io: StringIO.new("png-bytes"), filename: "karaage.png", content_type: "image/png")
+    blob = entry.images.blobs.sole
+    image = blob.service.path_for(blob.key)
     zip_task.invoke(zip_path)
     entry.update!(title: "改ざん")
     File.binwrite(image, "tampered")
@@ -205,8 +208,8 @@ RSpec.describe "backup:restore" do
 
   it "checksum が一致しないと終了コードが 0 以外になる" do
     entry = create(:entry, title: "唐揚げ")
-    entry.image.attach(io: StringIO.new("png-bytes"), filename: "karaage.png", content_type: "image/png")
-    key = entry.image.blob.key
+    entry.images.attach(io: StringIO.new("png-bytes"), filename: "karaage.png", content_type: "image/png")
+    key = entry.images.blobs.sole.key
     zip_task.invoke(zip_path)
 
     tampered = File.join(dir, "tampered.png")
@@ -222,8 +225,8 @@ RSpec.describe "backup:restore" do
 
   it "ファイルが欠けていると終了コードが 0 以外になる" do
     entry = create(:entry, title: "唐揚げ")
-    entry.image.attach(io: StringIO.new("png-bytes"), filename: "karaage.png", content_type: "image/png")
-    key = entry.image.blob.key
+    entry.images.attach(io: StringIO.new("png-bytes"), filename: "karaage.png", content_type: "image/png")
+    key = entry.images.blobs.sole.key
     zip_task.invoke(zip_path)
     Zip::File.open(zip_path) { |zip| zip.remove(storage_entry(key)) }
 
