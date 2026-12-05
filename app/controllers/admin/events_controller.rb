@@ -86,5 +86,6 @@ class Admin::EventsController < Admin::BaseController
     @talks = talks
     @vote_counts = vote_counts if @event.open?
     @rankings = rankings if @event.counting_started?
+    @archived_at = ArchiveExport.exported_at(@event) if @event.results_published?
   end
 end

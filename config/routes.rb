@@ -46,6 +46,8 @@ Rails.application.routes.draw do
     resources :events, only: [ :index, :new, :create, :show, :edit, :update ] do
       resources :talks, only: [ :new, :create, :edit, :update ]
       resources :talk_imports, only: [ :create ]
+      # 結果を静的な HTML に書き出す（lib/archive_export.rb）。回ごとに 1 つなので単数リソースにする
+      resource :archive, only: [ :create ]
     end
   end
 

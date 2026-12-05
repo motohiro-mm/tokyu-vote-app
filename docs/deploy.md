@@ -222,3 +222,29 @@ DB の ZIP CRC と `integrity_check`、画像の checksum を一時領域で検�
 ```bash
 bin/kamal app exec -d production --reuse 'rm storage/backups/<ファイル名>.zip'
 ```
+
+## 結果を HTML に書き出す（アーカイブ）
+
+結果を公開した回（状態が「結果公開」か「終了」）を、静的な HTML 一式として書き出す（`lib/archive_export.rb`）。書き出したフォルダを Cloudflare Workers の静的配信に置くと、`/archives/<slug>/` で公開できる。
+
+書き出しは状態の変更とは別の操作で、状態は変わらない。管理画面のイベント詳細の「HTML に書き出す」から行う。手元ではコマンドでもよい（先に Tailwind の CSS をビルドする）。
+
+```bash
+bin/rails "export:archive[<slug>]"
+```
+
+`storage/archives/<slug>/` に次のファイルができる。前回書き出したその回のフォルダは消して作り直す（ほかの回のフォルダには触らない）。
+
+| ファイル | 公開後の URL |
+|---|---|
+| `index.html` | `/archives/<slug>/`（全部門のエントリーと結果。回の入口） |
+| `results.html` | `/archives/<slug>/results`（`index.html` と同じ内容。`?category=food` が付いていればその部門までスクロールする） |
+| `entries/<id>/result.html` | `/archives/<slug>/entries/<id>/result` |
+| `talks/<id>/result.html` | `/archives/<slug>/talks/<id>/result` |
+| `assets/` | CSS・JS・ロゴ・画像の縮小版（元ファイルは入れない） |
+
+リンクと画像はすべて相対パスにしている。Workers は `/archives/<slug>/results` への要求に `results.html` をそのまま返すため、ファイル名は URL の末尾に `.html` を付けた形にしている。
+
+**転送との関係**: 今は、状態を「終了」にした回の `/events/<slug>/...` を Rails が `/archives/<slug>/...` へ転送する。書き出しはこの転送とは独立しているが、先に終了にすると転送先がまだ無くて 404 になる。「結果公開」のまま書き出す → Workers に置いて `/archives/<slug>/` を開けるか確かめる → 転送を始める（今は「終了」にする）、の順で行う。
+
+DB だけを戻して `storage/` を戻していないと、画像のファイルが見つからずに止まる（前回の書き出しはそのまま残る）。手元で書き出すときは、DB と画像の両方を戻してから行う。

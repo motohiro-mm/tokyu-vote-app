@@ -3,8 +3,9 @@
 <%# 縦に並べると写真が多いエントリーで説明と投票欄が遠くなるため、2枚以上は正方形で横に並べ、押したら写真全体を拡大して見せる。
     1枚だけのときは小さくする理由がないので横幅いっぱいに出す %>
 <% if images.size == 1 %>
+  <%# entry-photo は、本文の幅が広いアーカイブ（layouts/archive）だけで写真の大きさを抑えるための目印 %>
   <%= render "shared/zoomable_image", src: images.first, full_src: url_for(images.first), alt: entry.title,
-                                      button_class: "mb-4 block w-full", image_class: "w-full rounded-xl border-2 border-tokyu-ink object-cover" %>
+                                      button_class: "entry-photo mx-auto mb-4 block w-full", image_class: "w-full rounded-xl border-2 border-tokyu-ink object-cover" %>
 <% elsif images.any? %>
   <div class="mb-4 grid grid-cols-3 gap-2">
     <% images.each do |image| %>
