@@ -56,6 +56,21 @@ RSpec.describe ArchiveExport do
     # 大見出しは回の名前だけにし、部門はその下の見出しにする
     expect(html.scan("<h1").size).to eq 1
     expect(html).to match(%r{<h1[^>]*>TokyuRuby会議17})
+    # 全エントリーも並べるページなので、見出しでもそう呼ぶ
+    expect(html).to include("飯王のエントリー・結果")
+  end
+
+  it "票もコメントも付かなかったエントリーと LT も、結果のページに並べて個別の結果へ飛べるようにする" do
+    entry = create(:entry, event: event, category: food, title: "票の無い唐揚げ")
+    talk = create(:talk, event: event, title: "票の無い話")
+
+    export
+
+    doc = Nokogiri::HTML(root.join("17/results.html").read)
+    expect(doc.at_css(%(#food a[href="entries/#{entry.id}/result"]))&.text).to eq "票の無い唐揚げ"
+    expect(doc.at_css(%(#talk a[href="talks/#{talk.id}/result"]))&.text).to eq "票の無い話"
+    # エントリーの無い部門は、空であることが分かるようにする
+    expect(doc.at_css("#drink").text).to include("エントリーはありませんでした。")
   end
 
   it "リンクは相対パスにし、Rails の URL・投票フォーム・importmap を残さない" do
@@ -73,6 +88,8 @@ RSpec.describe ArchiveExport do
     end
 
     expect(root.join("17/index.html").read).to include(%(href="results#food"))
+    # 結果のページは全エントリーも並べるため、トップでもそう案内する
+    expect(root.join("17/index.html").read).to include("エントリー・投票結果", "飯王を見る")
     expect(root.join("17/results.html").read).to include(%(href="entries/#{entry.id}/result"), %(href="talks/#{talk.id}/result"))
     detail = root.join("17/entries/#{entry.id}/result.html").read
     expect(detail).to include(%(href="../../results#food"), %(href="../../assets/archive.css"))

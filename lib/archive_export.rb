@@ -110,7 +110,7 @@ class ArchiveExport
   end
 
   def write_top
-    write_page("index.html", template: "events/show", assigns: { event: event, categories: categories })
+    write_page("index.html", template: "archive_pages/top", assigns: { event: event, categories: categories })
   end
 
   def write_results

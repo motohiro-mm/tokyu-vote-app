@@ -25,7 +25,12 @@ class CategoryResult
   end
 
   def targets
-    (category.talk? ? talk_targets : entry_targets).select { |target| target.comments.any? }
+    all_targets.select { |target| target.comments.any? }
+  end
+
+  # アーカイブは票やコメントが付かなかったものも含めて、その回に出たものを残す
+  def all_targets
+    @all_targets ||= category.talk? ? talk_targets : entry_targets
   end
 
   # 投票対象ごとの結果で、その作品自身の順位（単品王・LT王）を見出しと組で返す。

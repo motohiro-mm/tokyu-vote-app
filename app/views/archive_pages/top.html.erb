@@ -1,0 +1,18 @@
+<%# 通常のトップ（events/show）は結果だけを案内するが、アーカイブの結果ページは全エントリーも並べるため、文言を分ける %>
+<% content_for :title, @event.title %>
+<div class="mb-8">
+  <h1 class="page-title mb-2 last:mb-0"><%= @event.title %></h1>
+  <% if @event.held_on %>
+    <p class="text-center text-sm text-tokyu-ink-soft"><%= l(@event.held_on, format: :long) %></p>
+  <% end %>
+</div>
+
+<h2 class="section-title mb-4 text-center">エントリー・投票結果</h2>
+<ul class="space-y-4">
+  <% @categories.each do |category| %>
+    <li>
+      <%= link_to "#{category.label}を見る", event_results_path(@event.slug, category: category.category_name),
+                  class: "card-link text-center font-bold" %>
+    </li>
+  <% end %>
+</ul>

@@ -17,6 +17,17 @@ RSpec.describe CategoryResult do
     expect(titles).to eq([ "LT王" ])
   end
 
+  it "all_targets はコメントの無いエントリーも含めて返す" do
+    create(:entry, event: event, category: food, title: "唐揚げ")
+    commented = create(:entry, event: event, category: food, title: "餃子")
+    create(:vote, entry: commented, comment: "おいしかった")
+
+    targets = described_class.new(event, food).all_targets
+
+    expect(targets.map(&:title)).to eq([ "唐揚げ", "餃子" ])
+    expect(targets.map(&:comments)).to eq([ [], [ "おいしかった" ] ])
+  end
+
   it "エントリーごとに空でないコメントをまとめ、コメントの無いエントリーは出さない" do
     entry = create(:entry, event: event, category: food, title: "唐揚げ")
     create(:entry, event: event, category: food, title: "ポテトサラダ")
