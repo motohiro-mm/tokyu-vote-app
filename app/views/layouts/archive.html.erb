@@ -17,10 +17,10 @@
   </head>
 
   <body class="flex min-h-screen flex-col bg-dots font-sans text-tokyu-ink">
+    <%# 通常の画面（max-w-3xl）は会場のスマホ向けだが、アーカイブは後から PC で見返すことも多いので、左右が空きすぎないよう広げる %>
     <%# ログイン・マイページ・管理画面はアーカイブに無いので、ロゴだけを出す %>
     <header class="mb-8 border-b-3 border-tokyu-ink bg-tokyu-blue text-tokyu-ink">
-      <%# ページごとに本文の幅が違うので、ロゴの位置が動かないようヘッダーは広いほうに合わせる %>
-      <div class="mx-auto flex w-full max-w-6xl items-center gap-2 px-4 py-2 sm:px-6">
+      <div class="mx-auto flex w-full max-w-5xl items-center gap-2 px-4 py-2 sm:px-6">
         <a href="<%= event_path(nil) %>" class="flex shrink-0 items-center gap-2">
           <img src="<%= archive_asset_path("tokyu-rb-logo.png") %>" alt="" class="size-10 sm:size-12">
           <span class="font-display text-lg font-bold sm:text-xl">Tokyu.rb</span>
@@ -28,9 +28,9 @@
       </div>
     </header>
 
-    <%# 一覧のページは PC で左右が余らないよう広げる（各ページが :main_width で指定）。
-        作品・LT ごとの結果は 1 件を読むページなので、行が長くなりすぎない幅のままにする %>
-    <main class="mx-auto mb-12 w-full <%= content_for(:main_width) || "max-w-3xl" %> flex-1 px-4 sm:px-6">
+    <%# 1 枚だけの写真は本文の幅いっぱいに出るため、広げた本文では画面を埋めて作品名が隠れてしまう。
+        押せば拡大できるので、作品名や説明と一緒に見える大きさに抑える（スマホの幅では変わらない） %>
+    <main class="mx-auto mb-12 w-full max-w-5xl flex-1 px-4 sm:px-6 [&_.entry-photo]:max-w-lg">
       <%= yield %>
     </main>
 

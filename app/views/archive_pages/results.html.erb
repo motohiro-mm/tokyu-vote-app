@@ -2,18 +2,17 @@
     部門へ進むだけのトップは挟まず、このページを回の入口にもする（index.html と results.html の両方に書き出す）。
     大見出しは回の名前だけにし、部門はその下の h2 にする %>
 <% content_for :title, "#{@event.title}のエントリー・結果" %>
-<% content_for :main_width, "max-w-6xl" %>
 <div class="mb-8">
-  <h1 class="page-title mb-2 text-left text-3xl last:mb-0 sm:text-4xl"><%= @event.title %></h1>
+  <h1 class="page-title mb-2 text-3xl last:mb-0 sm:text-4xl"><%= @event.title %></h1>
   <% if @event.held_on %>
-    <p class="text-tokyu-ink-soft sm:text-lg"><%= l(@event.held_on, format: :long) %></p>
+    <p class="text-center text-tokyu-ink-soft sm:text-lg"><%= l(@event.held_on, format: :long) %></p>
   <% end %>
 </div>
 
 <%# 3 部門を縦に並べると長いので、目当ての部門へすぐ飛べるようにする。
     index.html でも results.html でも今のページの中で動くよう、ページ名を付けない #id だけのリンクにする。
     スマホでは押しやすいよう横幅を等分して使い切り、PC では広がりすぎないよう決まった幅にする %>
-<nav aria-label="部門" class="mb-12 flex flex-wrap gap-2 sm:gap-4">
+<nav aria-label="部門" class="mb-12 flex flex-wrap justify-center gap-2 sm:gap-4">
   <% @results.each do |result| %>
     <a href="#<%= result.category.category_name %>" class="btn-secondary flex-1 sm:min-w-32 sm:flex-none"><%= result.category.label %></a>
   <% end %>
@@ -22,26 +21,16 @@
 <% @results.each do |result| %>
   <%# 部門の切れ目が一目で分かるよう、部門の中の余白より広く空ける %>
   <section id="<%= result.category.category_name %>" class="mb-20 scroll-mt-4 last:mb-0 sm:mb-24">
-    <%# 下に続くランキングとエントリーが左端から始まるため、回の名前から部門の見出しまで左に揃える %>
-    <h2 class="page-title mb-6 text-left"><%= result.category.label %>のエントリー・結果</h2>
-    <%# PC では順位とエントリーを見比べられるよう左右に並べ、スマホでは縦に積む。
-        grid の列は中身の最小幅より狭くならないため、切れ目の無い長い作品名やコメントで画面からはみ出さないよう、
-        minmax(0, …) で最小幅を 0 にする %>
-    <div class="lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start lg:gap-8">
-      <div class="mb-8 lg:mb-0">
-        <h3 class="section-title mb-4">ランキング</h3>
-        <div class="card space-y-6">
-          <% result.rankings.each do |title, rows| %>
-            <%= render "results/ranking", title: title, rows: rows, result: result, heading: :h4 %>
-          <% end %>
-        </div>
-      </div>
-
-      <% list_label = result.category.talk? ? "LT" : "エントリー" %>
-      <div>
-        <h3 class="section-title mb-4"><%= list_label %></h3>
-        <%= render "archive_pages/targets", result: result, targets: result.all_targets, empty_message: "#{list_label}はありませんでした。" %>
-      </div>
+    <h2 class="page-title mb-6"><%= result.category.label %>のエントリー・結果</h2>
+    <h3 class="section-title mb-4">ランキング</h3>
+    <div class="card mb-8 space-y-6">
+      <% result.rankings.each do |title, rows| %>
+        <%= render "results/ranking", title: title, rows: rows, result: result, heading: :h4 %>
+      <% end %>
     </div>
+
+    <% list_label = result.category.talk? ? "LT" : "エントリー" %>
+    <h3 class="section-title mb-4"><%= list_label %></h3>
+    <%= render "archive_pages/targets", result: result, targets: result.all_targets, empty_message: "#{list_label}はありませんでした。" %>
   </section>
 <% end %>
