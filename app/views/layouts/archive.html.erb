@@ -19,7 +19,8 @@
   <body class="flex min-h-screen flex-col bg-dots font-sans text-tokyu-ink">
     <%# ログイン・マイページ・管理画面はアーカイブに無いので、ロゴだけを出す %>
     <header class="mb-8 border-b-3 border-tokyu-ink bg-tokyu-blue text-tokyu-ink">
-      <div class="mx-auto flex w-full max-w-3xl items-center gap-2 px-4 py-2 sm:px-6">
+      <%# ページごとに本文の幅が違うので、ロゴの位置が動かないようヘッダーは広いほうに合わせる %>
+      <div class="mx-auto flex w-full max-w-6xl items-center gap-2 px-4 py-2 sm:px-6">
         <a href="<%= event_path(nil) %>" class="flex shrink-0 items-center gap-2">
           <img src="<%= archive_asset_path("tokyu-rb-logo.png") %>" alt="" class="size-10 sm:size-12">
           <span class="font-display text-lg font-bold sm:text-xl">Tokyu.rb</span>
@@ -27,7 +28,9 @@
       </div>
     </header>
 
-    <main class="mx-auto mb-12 w-full max-w-3xl flex-1 px-4 sm:px-6">
+    <%# 一覧のページは PC で左右が余らないよう広げる（各ページが :main_width で指定）。
+        作品・LT ごとの結果は 1 件を読むページなので、行が長くなりすぎない幅のままにする %>
+    <main class="mx-auto mb-12 w-full <%= content_for(:main_width) || "max-w-3xl" %> flex-1 px-4 sm:px-6">
       <%= yield %>
     </main>
 

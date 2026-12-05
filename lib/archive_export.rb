@@ -3,8 +3,8 @@
 # Workers は /archives/17/results への要求に results.html をリダイレクトせずに返すため、
 # Rails と同じ URL で開けるよう、ページは「URL の末尾 + .html」のファイル名にする。
 #
-#   index.html                  /archives/<slug>/                     回のトップ
-#   results.html                /archives/<slug>/results              全部門の結果
+#   index.html                  /archives/<slug>/                     全部門のエントリーと結果（回の入口）
+#   results.html                /archives/<slug>/results              index.html と同じ内容
 #   entries/<id>/result.html    /archives/<slug>/entries/<id>/result  作品ごとの結果
 #   talks/<id>/result.html      /archives/<slug>/talks/<id>/result    LT ごとの結果
 #   assets/                     CSS・JS・ロゴ・縮小版の画像
@@ -77,7 +77,6 @@ class ArchiveExport
   # 同じ場所の一時フォルダに全部書いてから差し替える。差し替えるのはこの回のフォルダだけにする
   def export!
     @work_dir = dir.dirname.join(".#{dir.basename}.export-#{SecureRandom.hex(4)}")
-    write_top
     write_results
     write_entry_results
     write_talk_results
@@ -109,13 +108,13 @@ class ArchiveExport
     @categories ||= Category.order(:id).to_a
   end
 
-  def write_top
-    write_page("index.html", template: "archive_pages/top", assigns: { event: event, categories: categories })
-  end
-
+  # 部門へ進むだけのトップは置かず、回の入口でそのまま全部門を見せる。
+  # 終了した回は /events/<slug> も /events/<slug>/results も転送されてくるため、どちらの URL でも開けるよう両方に書く
   def write_results
     results = categories.map { |category| CategoryResult.new(event, category) }
-    write_page("results.html", template: "archive_pages/results", assigns: { event: event, results: results })
+    %w[index.html results.html].each do |path|
+      write_page(path, template: "archive_pages/results", assigns: { event: event, results: results })
+    end
   end
 
   # 書き出す範囲は Entries::ResultsController・Talks::ResultsController と揃える

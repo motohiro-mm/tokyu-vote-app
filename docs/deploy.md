@@ -168,8 +168,8 @@ bin/rails "export:archive[<slug>]"
 
 | ファイル | 公開後の URL |
 |---|---|
-| `index.html` | `/archives/<slug>/`（回のトップ） |
-| `results.html` | `/archives/<slug>/results`（全部門の結果。`?category=food` が付いていればその部門までスクロールする） |
+| `index.html` | `/archives/<slug>/`（全部門のエントリーと結果。回の入口） |
+| `results.html` | `/archives/<slug>/results`（`index.html` と同じ内容。`?category=food` が付いていればその部門までスクロールする） |
 | `entries/<id>/result.html` | `/archives/<slug>/entries/<id>/result` |
 | `talks/<id>/result.html` | `/archives/<slug>/talks/<id>/result` |
 | `assets/` | CSS・JS・ロゴ・画像の縮小版（元ファイルは入れない） |

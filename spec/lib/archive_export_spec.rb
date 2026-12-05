@@ -29,7 +29,7 @@ RSpec.describe ArchiveExport do
     entry.images.attach(io: StringIO.new(jpeg), filename: "photo.jpg", content_type: "image/jpeg")
   end
 
-  it "トップ・全部門の結果・作品と LT ごとの結果・アセットを、Workers で URL と同じ名前になるよう書き出す" do
+  it "回の入口・全部門の結果・作品と LT ごとの結果・アセットを、Workers で URL と同じ名前になるよう書き出す" do
     entry = create(:entry, event: event, category: food, title: "唐揚げ")
     talk = create(:talk, event: event, title: "Rubyの話")
     create(:talk, event: event, title: "欠席した話", status: :canceled)
@@ -55,7 +55,7 @@ RSpec.describe ArchiveExport do
     expect(html).to include(%(id="food"), %(id="drink"), %(id="talk"), "飯王（単品王）", "唐揚げ", "おいしかった")
     # 大見出しは回の名前だけにし、部門はその下の見出しにする
     expect(html.scan("<h1").size).to eq 1
-    expect(html).to match(%r{<h1[^>]*>TokyuRuby会議17})
+    expect(html).to match(%r{<h1[^>]*>TokyuRuby会議17</h1>})
     # 全エントリーも並べるページなので、見出しでもそう呼ぶ
     expect(html).to include("飯王のエントリー・結果")
   end
@@ -87,9 +87,10 @@ RSpec.describe ArchiveExport do
       expect(html).not_to match(%r{/events/|/rails/|<form|csrf-token|importmap}), file
     end
 
-    expect(root.join("17/index.html").read).to include(%(href="results#food"))
-    # 結果のページは全エントリーも並べるため、トップでもそう案内する
-    expect(root.join("17/index.html").read).to include("エントリー・投票結果", "飯王を見る")
+    # 部門へ進むだけのトップは置かず、回の入口でも結果のページと同じものを見せる
+    expect(root.join("17/index.html").read).to eq root.join("17/results.html").read
+    # どちらの URL で開いても同じページの中で部門へ飛べるよう、ページ名を付けないリンクにする
+    expect(root.join("17/index.html").read).to include(%(href="#food"))
     expect(root.join("17/results.html").read).to include(%(href="entries/#{entry.id}/result"), %(href="talks/#{talk.id}/result"))
     detail = root.join("17/entries/#{entry.id}/result.html").read
     expect(detail).to include(%(href="../../results#food"), %(href="../../assets/archive.css"))
@@ -122,7 +123,7 @@ RSpec.describe ArchiveExport do
 
     export
 
-    # トップ・全部門の結果・作品の結果・LT の結果
+    # 回の入口・全部門の結果・作品の結果・LT の結果
     expect(html_files.size).to eq 4
     html_files.each do |file|
       footer = Nokogiri::HTML(File.read(file)).at_css("footer")

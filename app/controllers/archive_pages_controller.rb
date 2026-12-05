@@ -40,7 +40,7 @@ class ArchivePagesController < ActionController::Base
 
     private
 
-    # 回のフォルダ（archives/<slug>/）から見た、今描いているページの位置。トップと結果は ""、作品・LT の結果は "../../"
+    # 回のフォルダ（archives/<slug>/）から見た、今描いているページの位置。全部門の結果（index.html・results.html）は ""、作品・LT の結果は "../../"
     def archive_prefix
       @archive_prefix.to_s
     end
