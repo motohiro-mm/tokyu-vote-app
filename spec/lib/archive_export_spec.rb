@@ -99,7 +99,7 @@ RSpec.describe ArchiveExport do
     end
   end
 
-  it "すべてのページに、削除の依頼先として主催の X アカウントを出す" do
+  it "すべてのページに、問い合わせ先として主催のメールアドレスを出す" do
     create(:entry, event: event, category: food)
     create(:talk, event: event)
 
@@ -109,8 +109,7 @@ RSpec.describe ArchiveExport do
     expect(html_files.size).to eq 4
     html_files.each do |file|
       footer = Nokogiri::HTML(File.read(file)).at_css("footer")
-      expect(footer&.text).to include("削除のご依頼"), file
-      expect(footer.at_css(%(a[href="https://x.com/tokyurb"]))).to be_present, file
+      expect(footer&.text).to include("tokyurubykaigi_at_googlegroups.com"), file
     end
   end
 

@@ -31,10 +31,10 @@
       <%= yield %>
     </main>
 
-    <%# サーバーを止めた後も削除の依頼を受けられるよう、主催の X アカウントを連絡先にする。
-        リプライだと消したい内容が公開されてしまうため、DM を案内する %>
-    <footer class="border-t-3 border-tokyu-ink bg-white py-6 text-center text-xs">
-      掲載内容の削除のご依頼は、<a href="https://x.com/tokyurb" class="underline" rel="noopener" target="_blank">X の @tokyurb</a> の DM までお送りください。
+    <%# サーバーを止めた後も問い合わせを受けられるよう、主催のメーリングリストを連絡先にする。
+        アドレスは収集されて迷惑メールが届かないよう、@ を _at_ と書きリンクにもしない %>
+    <footer class="px-4 py-4 text-center text-[11px] text-tokyu-ink/60">
+      掲載内容に関するお問い合わせは、tokyurubykaigi_at_googlegroups.comまでメールにてご連絡ください。
     </footer>
 
     <%# 会場ではスマホで片手で見るため、×ボタンだけでなく画面のどこを押しても閉じる（layouts/application と同じ） %>
