@@ -201,15 +201,9 @@ scp root@<サーバーの IP>:/var/lib/docker/volumes/tokyu_vote_app_storage/_da
 unzip -l <ファイル名>.zip
 ```
 
-中身を確かめたら、サーバー上の zip は消してよい（アプリを止めた後は `--reuse` を外す）:
-
-```bash
-bin/kamal app exec -d production --reuse 'rm storage/backups/<ファイル名>.zip'
-```
-
 ### 3. 手元で戻して確かめる
 
-コピーした zip を development で戻し、DB と画像を確かめる（`lib/backup_restore.rb`）。開発サーバーは止めてから実行する。戻し先は今の primary DB（`storage/development.sqlite3`）と、zip 内の `active_storage/<サービス名>/` に対応する Disk サービスの root（本番の zip は `local` なので `storage/`）。`db/production.sqlite3` という名前のままではなく、手元の primary DB の場所へ置く。
+コピーした zip を development で戻し、DB と画像を確かめる（`lib/backup_restore.rb`）。開発サーバーとバックグラウンドジョブを止めてから実行する。戻し先は今の primary DB（`storage/development.sqlite3`）と、zip 内の `active_storage/<サービス名>/` に対応する Disk サービスの root（本番の zip は `local` なので `storage/`）。`db/production.sqlite3` という名前のままではなく、手元の primary DB の場所へ置く。
 
 ```bash
 bin/rails "backup:restore[<ファイル名>.zip]"
@@ -221,4 +215,10 @@ bin/rails "backup:restore[<ファイル名>.zip]"
 FORCE=1 bin/rails "backup:restore[<ファイル名>.zip]"
 ```
 
-`integrity_check: ok` と Active Storage の件数が出る。ファイルが無い、または checksum が一致しない blob があると件数を出して終了コードは 0 以外になる。`backup:zip` 実行時の件数、欠けていた blob と突き合わせる。
+DB の ZIP CRC と `integrity_check`、画像の checksum を一時領域で検証してから書き換える。欠損や不一致があれば既存の DB と画像を保持したまま失敗する。書き換え中にエラーが出た場合は、上書きした画像を元に戻す。自動で元に戻せなかったファイルは、表示された退避先に残る。成功すると `integrity_check: ok` と復元した画像の件数が出る。
+
+手元での復元が成功したら、サーバー上の zip は消してよい（アプリを止めた後は `--reuse` を外す）。
+
+```bash
+bin/kamal app exec -d production --reuse 'rm storage/backups/<ファイル名>.zip'
+```

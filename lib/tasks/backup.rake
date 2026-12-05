@@ -21,13 +21,6 @@ namespace :backup do
     puts "zip を戻しました: #{restored.path}"
     puts "  DB: #{restored.database_path}（integrity_check: ok）"
     puts "  Active Storage のファイル: #{restored.blob_count} 件"
-    if restored.missing_blob_keys.any?
-      warn "  ファイルが見つからない blob: #{restored.missing_blob_keys.size} 件（#{restored.missing_blob_keys.join(', ')}）"
-    end
-    if restored.mismatched_blob_keys.any?
-      warn "  checksum が一致しない blob: #{restored.mismatched_blob_keys.size} 件（#{restored.mismatched_blob_keys.join(', ')}）"
-    end
-    abort "blob のファイルが欠けるか checksum が一致しません" unless restored.ok?
   rescue BackupRestore::Error => e
     abort e.message
   end

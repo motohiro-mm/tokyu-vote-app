@@ -206,21 +206,70 @@ RSpec.describe "backup:restore" do
     expect(entry.reload.title).to eq "唐揚げ"
   end
 
-  it "checksum が一致しないと終了コードが 0 以外になる" do
-    entry = create(:entry, title: "唐揚げ")
-    entry.images.attach(io: StringIO.new("png-bytes"), filename: "karaage.png", content_type: "image/png")
-    key = entry.images.blobs.sole.key
+  it "ZIP 内の DB の値が壊れていても既存の DB を置き換えない" do
+    entry = create(:entry, title: "archive original title")
     zip_task.invoke(zip_path)
+    db_entry = "db/#{db_file_name}"
+    db_bytes = Zip::File.open(zip_path) { |zip| zip.read(db_entry) }
+    write_stored_zip(zip_path, { db_entry => db_bytes })
+    File.binwrite(zip_path, File.binread(zip_path).sub("archive original title", "archive Original title"))
+    entry.update!(title: "復元先の名前")
+
+    allow(ENV).to receive(:[]).and_call_original
+    allow(ENV).to receive(:[]).with("FORCE").and_return("1")
+    expect { task.invoke(zip_path) }.to raise_error(SystemExit).and output(/DB のサイズまたは CRC/).to_stderr
+    expect(entry.reload.title).to eq "復元先の名前"
+  end
+
+  it "checksum が一致しない ZIP は FORCE=1 でも既存の DB と画像を変更しない" do
+    entry = create(:entry, title: "バックアップ時の名前")
+    entry.images.attach(io: StringIO.new("png-bytes"), filename: "karaage.png", content_type: "image/png")
+    blob = entry.images.blobs.sole
+    image = blob.service.path_for(blob.key)
+    zip_task.invoke(zip_path)
+    entry.update!(title: "復元先の名前")
+    File.binwrite(image, "current")
 
     tampered = File.join(dir, "tampered.png")
-    File.binwrite(tampered, "tampered")
-    Zip::File.open(zip_path) { |zip| zip.replace(storage_entry(key), tampered) }
+    File.binwrite(tampered, "bad-bytes")
+    Zip::File.open(zip_path) { |zip| zip.replace(storage_entry(blob.key), tampered) }
 
-    with_empty_destination do
-      expect { task.invoke(zip_path) }.to raise_error(SystemExit) { |error|
-        expect(error.status).to eq 1
-      }.and output(/checksum が一致しない blob: 1 件（#{key}）/).to_stderr
+    allow(ENV).to receive(:[]).and_call_original
+    allow(ENV).to receive(:[]).with("FORCE").and_return("1")
+    expect { task.invoke(zip_path) }.to raise_error(SystemExit) { |error|
+      expect(error.status).to eq 1
+    }.and output(/checksum が一致しない blob: #{blob.key}/).to_stderr
+    expect(entry.reload.title).to eq "復元先の名前"
+    expect(File.binread(image)).to eq "current"
+  end
+
+  it "画像を書き換えた後に DB の置き換えが失敗したら画像を元に戻す" do
+    entry = create(:entry, title: "バックアップ時の名前")
+    entry.images.attach(%w[first.png second.png].map do |name|
+      { io: StringIO.new("png-bytes"), filename: name, content_type: "image/png" }
+    end)
+    blob, other_blob = entry.images.blobs.to_a
+    image = blob.service.path_for(blob.key)
+    other_image = other_blob.service.path_for(other_blob.key)
+    zip_task.invoke(zip_path)
+    entry.update!(title: "復元先の名前")
+    File.binwrite(image, "current")
+    File.unlink(other_image)
+    destination = Rails.root.join(ActiveRecord::Base.connection_db_config.database)
+
+    allow(ENV).to receive(:[]).and_call_original
+    allow(ENV).to receive(:[]).with("FORCE").and_return("1")
+    allow(File).to receive(:rename).and_call_original
+    allow(File).to receive(:rename).with(instance_of(Pathname), destination) do
+      expect(File.binread(image)).to eq "png-bytes"
+      expect(File.binread(other_image)).to eq "png-bytes"
+      raise Errno::EACCES, destination.to_s
     end
+
+    expect { task.invoke(zip_path) }.to raise_error(SystemExit).and output(/復元できません/).to_stderr
+    expect(entry.reload.title).to eq "復元先の名前"
+    expect(File.binread(image)).to eq "current"
+    expect(Pathname(other_image)).not_to exist
   end
 
   it "ファイルが欠けていると終了コードが 0 以外になる" do
@@ -230,10 +279,12 @@ RSpec.describe "backup:restore" do
     zip_task.invoke(zip_path)
     Zip::File.open(zip_path) { |zip| zip.remove(storage_entry(key)) }
 
-    with_empty_destination do
+    with_empty_destination do |db_path, storage_root|
       expect { task.invoke(zip_path) }.to raise_error(SystemExit) { |error|
         expect(error.status).to eq 1
-      }.and output(/ファイルが見つからない blob: 1 件（#{key}）/).to_stderr
+      }.and output(/ファイルが見つからない blob: #{key}/).to_stderr
+      expect(Pathname(db_path)).not_to exist
+      expect(Dir.children(storage_root)).to be_empty
     end
   end
 end

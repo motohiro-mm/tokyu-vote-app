@@ -1,5 +1,7 @@
 require "digest"
+require "tmpdir"
 require "zip"
+require "zlib"
 
 # backup:zip の zip を、今の環境の primary DB と Active Storage（Disk）へ戻す（backup:restore）。
 # zip の中身は BackupArchive と同じ:
@@ -7,48 +9,62 @@ require "zip"
 #   active_storage/<サービス名>/<キーのパス>   その Disk サービスの root へ置く
 class BackupRestore
   class Error < StandardError; end
+  class RollbackError < Error; end
 
-  attr_reader :path, :database_path, :blob_count, :missing_blob_keys, :mismatched_blob_keys
+  attr_reader :path, :database_path, :blob_count
 
   def initialize(path)
     @path = Rails.root.join(path.to_s)
     @database_path = Rails.root.join(primary_db_config.database)
     @blob_count = 0
-    @missing_blob_keys = []
-    @mismatched_blob_keys = []
-  end
-
-  def ok?
-    missing_blob_keys.empty? && mismatched_blob_keys.empty?
   end
 
   def restore!
     ensure_environment!
     raise Error, "zip がありません: #{path}" unless path.file?
 
-    db_temp = nil
-    begin
-      Zip::File.open(path.to_s) do |zip|
+    staging = {}
+    with_restore_lock do
+      db_temp = staging_directory(staging, database_path.dirname).join("database.sqlite3")
+      files = Zip::File.open(path.to_s) do |zip|
         db_entry, storage_entries = read_entries(zip)
         ensure_can_replace_database!
-        db_temp = extract_database(db_entry)
-        check_integrity!(db_temp)
-        storage_entries.each do |entry, service_name, relative|
-          extract_storage(entry, service_name, relative)
-        end
+        prepare_database(db_entry, db_temp)
+        prepare_storage(db_temp, storage_entries, staging)
       end
-      install_database!(db_temp)
-      db_temp = nil
-      verify!
-    rescue Zip::Error
-      raise Error, "zip を読めません: #{path}"
-    ensure
-      FileUtils.rm_f(db_temp) if db_temp
+      Thread.handle_interrupt(SignalException => :never) { install!(db_temp, files) }
+      @blob_count = files.size
     end
     self
+  rescue RollbackError => e
+    saved_paths = staging.values.join(", ")
+    staging.clear # 自動で戻せなかったファイルを手動復旧用に残す。
+    raise Error, "#{e.message}。退避先: #{saved_paths}"
+  rescue BackupBlobs::Error, SQLite3::Exception, SystemCallError, Zip::Error => e
+    raise Error, "復元できません: #{e.message}"
+  ensure
+    FileUtils.rm_rf(staging.values) if staging
   end
 
   private
+
+  def with_restore_lock
+    FileUtils.mkdir_p(database_path.dirname)
+    File.open("#{database_path}.restore.lock", File::RDWR | File::CREAT, 0o600) do |lock|
+      unless lock.flock(File::LOCK_EX | File::LOCK_NB)
+        raise Error, "別の backup:restore が実行中です: #{database_path}"
+      end
+
+      yield
+    end
+  end
+
+  def staging_directory(staging, root)
+    staging[root] ||= begin
+      FileUtils.mkdir_p(root)
+      Pathname(Dir.mktmpdir(".backup-restore-", root))
+    end
+  end
 
   def primary_db_config
     ActiveRecord::Base.configurations.configs_for(env_name: Rails.env, name: "primary")
@@ -93,7 +109,7 @@ class BackupRestore
 
   def read_entries(zip)
     db_entries = []
-    storage_entries = []
+    storage_entries = {}
 
     zip.each do |entry|
       parts = safe_parts!(entry.name)
@@ -107,7 +123,7 @@ class BackupRestore
       if parts.first == "db" && parts.size == 2
         db_entries << entry
       elsif parts.first == "active_storage" && parts.size >= 3
-        storage_entries << [ entry, parts[1], parts[2..].join("/") ]
+        storage_entries[entry.name] = entry
       else
         raise Error, "想定外のエントリです: #{entry.name}"
       end
@@ -139,49 +155,46 @@ class BackupRestore
     text.start_with?("/") || text.match?(/\A[A-Za-z]:/) || Pathname.new(text).absolute?
   end
 
-  def extract_database(entry)
-    temp = database_temp_path
-    extract_file(entry, temp)
-    File.open(temp, "rb") { |file| file.fsync }
-    temp
-  end
-
-  def database_temp_path
-    FileUtils.mkdir_p(database_path.dirname)
-    database_path.dirname.join(".#{database_path.basename}.restore-#{SecureRandom.hex(4)}")
-  end
-
-  def extract_storage(entry, service_name, relative)
-    dest = storage_destination(disk_service!(service_name).root, relative)
-    extract_file(entry, dest)
-  end
-
-  def disk_service!(name)
-    service = ActiveStorage::Blob.services.fetch(name)
-    return service if service.respond_to?(:path_for) && service.respond_to?(:root)
-
-    raise Error, "Disk 以外のサービス（#{name}）のファイルは戻せません"
-  rescue KeyError
-    raise Error, "Active Storage のサービスが見つかりません: #{name}"
-  end
-
-  def storage_destination(root, relative)
-    root_path = File.expand_path(root.to_s)
-    dest = File.expand_path(relative.to_s, root_path)
-    prefix = "#{root_path}#{File::SEPARATOR}"
-    raise Error, "想定外のエントリです: active_storage/#{relative}" unless dest.start_with?(prefix)
-
-    Pathname(dest)
-  end
-
-  def extract_file(entry, dest)
-    FileUtils.mkdir_p(dest.dirname)
-    entry.get_input_stream do |input|
-      File.open(dest, "wb") do |output|
-        IO.copy_stream(input, output)
+  def prepare_database(entry, temp)
+    extract_file(entry, temp, limit: entry.size + 1)
+    # SQLite の integrity_check は構造の検査なので、展開したバイト列は ZIP の CRC でも検証する。
+    crc = 0
+    temp.open("rb") do |file|
+      while (chunk = file.read(64.kilobytes))
+        crc = Zlib.crc32(chunk, crc)
       end
     end
-    dest
+    unless temp.size == entry.size && crc == entry.crc
+      raise Error, "zip 内の DB のサイズまたは CRC が一致しません"
+    end
+
+    check_integrity!(temp)
+  end
+
+  def prepare_storage(db_temp, storage_entries, staging)
+    files = []
+    BackupBlobs.each(db_temp) do |blob|
+      entry = storage_entries[blob.zip_path]
+      raise Error, "ファイルが見つからない blob: #{blob.key}" unless entry
+
+      temp = staging_directory(staging, blob.root).join("image-#{files.size}")
+      extract_file(entry, temp, limit: blob.byte_size + 1)
+      unless temp.size == blob.byte_size && Digest::MD5.file(temp).base64digest == blob.checksum
+        raise Error, "checksum が一致しない blob: #{blob.key}"
+      end
+
+      files << [ temp, blob.path ]
+    end
+    files
+  end
+
+  def extract_file(entry, dest, limit:)
+    entry.get_input_stream do |input|
+      File.open(dest, "wb") do |output|
+        IO.copy_stream(input, output, limit)
+        output.fsync
+      end
+    end
   end
 
   def check_integrity!(db_file)
@@ -192,67 +205,50 @@ class BackupRestore
     raise Error, "DB の integrity_check が通りません: #{result}" unless result == "ok"
   end
 
-  # 展開の途中で落ちても戻し先が半分だけ書き換わらないよう、検査が通ったファイルを最後に置く。
-  # 古い WAL が残っていると新しい DB を開いたときに混ざるので、失敗したら戻せるよう先に脇へどける。
-  def install_database!(temp)
-    ActiveRecord::Base.connection_pool.disconnect!
+  # 画像の取り付けや DB の rename に失敗した場合は、上書き済みの画像と WAL/SHM を戻す。
+  # DB 本体の rename を最後に行い、成功するまで元の DB 本体を保持する。
+  def install!(db_temp, files)
+    changes = []
+    pool = ActiveRecord::Base.connection_pool
+    pool.disconnect!
+    pool.schema_cache.clear!
 
-    aside = move_aside(wal_path, shm_path)
-    begin
-      File.rename(temp.to_s, database_path.to_s)
-    rescue StandardError
-      move_back(aside)
-      raise
+    files.each do |temp, dest|
+      FileUtils.mkdir_p(dest.dirname)
+      original = dest.exist? ? temp.sub_ext(".original") : nil
+      File.link(dest, original) if original
+      changes << [ dest, original ]
+      File.rename(temp, dest)
     end
-    aside.each { |_path, moved| FileUtils.rm_f(moved) }
-  end
 
-  def move_aside(*paths)
-    paths.filter_map do |path|
-      next unless path.exist?
+    %w[wal shm].each do |suffix|
+      sidecar = Pathname("#{database_path}-#{suffix}")
+      next unless sidecar.exist?
 
-      moved = Pathname("#{path}.before-restore-#{Process.pid}")
-      File.rename(path.to_s, moved.to_s)
-      [ path, moved ]
+      original = db_temp.dirname.join("database-#{suffix}.original")
+      changes << [ sidecar, original ]
+      File.rename(sidecar, original)
     end
+
+    File.rename(db_temp, database_path)
+  rescue StandardError, SignalException
+    roll_back(changes)
+    raise
   end
 
-  def move_back(aside)
-    aside.reverse_each do |path, moved|
-      File.rename(moved.to_s, path.to_s) if moved.exist? && !path.exist?
-    end
-  end
-
-  def wal_path
-    Pathname("#{database_path}-wal")
-  end
-
-  def shm_path
-    Pathname("#{database_path}-shm")
-  end
-
-  def verify!
-    # 置き換え前の接続が覚えていたテーブル情報のまま読まない
-    ActiveRecord::Base.connection_pool.schema_cache.clear!
-    ActiveStorage::Blob.find_each do |blob|
-      file = blob_file(blob)
-      unless file.file?
-        missing_blob_keys << blob.key
-        next
-      end
-
-      if Digest::MD5.file(file.to_s).base64digest == blob.checksum
-        @blob_count += 1
+  def roll_back(changes)
+    errors = changes.reverse_each.filter_map do |dest, original|
+      if original
+        File.rename(original, dest) if original.exist?
       else
-        mismatched_blob_keys << blob.key
+        File.unlink(dest) if dest.exist?
       end
+      nil
+    rescue SystemCallError => e
+      "#{original ? "#{original} → " : ""}#{dest}: #{e.message}"
     end
-  end
-
-  def blob_file(blob)
-    service = blob.service
-    raise Error, "Disk 以外のサービス（#{blob.service_name}）のファイルは確かめられません" unless service.respond_to?(:path_for)
-
-    Pathname(service.path_for(blob.key))
+    if errors.any?
+      raise RollbackError, "元に戻せなかったファイルがあります: #{errors.join(', ')}"
+    end
   end
 end
