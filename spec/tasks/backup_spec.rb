@@ -51,6 +51,31 @@ RSpec.describe "backup:zip" do
     end
   end
 
+  it "DB の複製後に画像が削除されたら ZIP を残さずに失敗する" do
+    entry = create(:entry)
+    entry.images.attach(io: StringIO.new("png-bytes"), filename: "karaage.png", content_type: "image/png")
+    key = entry.images.blobs.sole.key
+    archive = BackupArchive.new(output_path)
+    allow(BackupArchive).to receive(:new).with(output_path).and_return(archive)
+    allow(archive).to receive(:copy_database).and_wrap_original do |copy, destination|
+      copy.call(destination)
+      entry.images.purge
+    end
+
+    expect { run_task(output_path) }.to raise_error(SystemExit).and output(/ファイルが見つからない blob: #{key}/).to_stderr
+    expect(Dir.children(dir)).to be_empty
+  end
+
+  it "複製した DB と画像の checksum が違うと ZIP を残さずに失敗する" do
+    entry = create(:entry)
+    entry.images.attach(io: StringIO.new("png-bytes"), filename: "karaage.png", content_type: "image/png")
+    blob = entry.images.blobs.sole
+    File.binwrite(blob.service.path_for(blob.key), "bad-bytes")
+
+    expect { run_task(output_path) }.to raise_error(SystemExit).and output(/checksum が一致しない blob: #{blob.key}/).to_stderr
+    expect(Dir.children(dir)).to be_empty
+  end
+
   it "出力先にファイルがあれば上書きせずエラーで終了する" do
     File.write(output_path, "existing")
 

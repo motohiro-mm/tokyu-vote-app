@@ -162,14 +162,14 @@ zip に入るもの（`lib/backup_archive.rb`）:
 
 | zip 内のパス | 中身 |
 |---|---|
-| `db/production.sqlite3` | primary DB（`config/database.yml` の `database`）。SQLite のバックアップ API でコミット済みの状態を複製したもので、稼働中に取っても壊れない |
-| `active_storage/local/...` | Active Storage のファイル（`config/storage.yml` の `local` の `root` からの相対パス）。DB に記録された blob の分だけ入れる |
+| `db/production.sqlite3` | primary DB（`config/database.yml` の `database`）。SQLite のバックアップ API でコミット済みの状態を複製する |
+| `active_storage/local/...` | Active Storage のファイル（`config/storage.yml` の `local` の `root` からの相対パス）。複製した DB が参照する blob の分だけ入れる |
 
 ログ・`tmp/`・秘密情報（`RAILS_MASTER_KEY` など）は入らない。
 
 ### 1. zip を作る
 
-稼働中のコンテナで実行する:
+稼働中のコンテナで実行する。実行中に画像の削除などがあるとバックアップに失敗するため、停止後の実行を優先する。
 
 ```bash
 bin/kamal app exec -d production --reuse 'bin/rails backup:zip'
@@ -187,7 +187,7 @@ bin/kamal app exec -d production 'bin/rails backup:zip'
 bin/kamal app exec -d production --reuse 'bin/rails "backup:zip[storage/backups/before-shutdown.zip]"'
 ```
 
-実行すると作った zip のパス（`/rails/storage/backups/...`）と入れたファイル数が出る。「ファイルが見つからず入れられなかった blob」と出たら、その画像は元から欠けている。
+成功すると zip のパス（`/rails/storage/backups/...`）と画像の件数が出る。複製した DB を基準に画像の存在と checksum を検証する。欠損や不一致があれば失敗し、指定された出力先に zip は作られない。稼働中の画像削除と重なった場合は、アプリを止めて再実行する。
 
 ### 2. 手元へコピーする
 

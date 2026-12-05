@@ -1,3 +1,5 @@
+require "digest"
+require "tempfile"
 require "tmpdir"
 require "zip"
 
@@ -8,7 +10,7 @@ require "zip"
 class BackupArchive
   class Error < StandardError; end
 
-  attr_reader :path, :database_path, :blob_count, :missing_blob_keys
+  attr_reader :path, :database_path, :blob_count
 
   def self.default_path(now = Time.current)
     Rails.root.join("storage/backups/tokyu-vote-app-#{Rails.env}-#{now.strftime('%Y%m%d-%H%M%S')}.zip")
@@ -18,28 +20,32 @@ class BackupArchive
     @path = Rails.root.join(path.to_s)
     @database_path = Rails.root.join(primary_db_config.database)
     @blob_count = 0
-    @missing_blob_keys = []
   end
 
   def create!
     raise Error, "#{path} はすでにあります。別の出力先を指定してください" if path.exist?
 
     FileUtils.mkdir_p(path.dirname)
-    begin
-      Dir.mktmpdir do |dir|
-        db_copy = File.join(dir, database_path.basename)
-        copy_database(db_copy)
+    Dir.mktmpdir("backup-zip-") do |dir|
+      db_copy = File.join(dir, database_path.basename)
+      copy_database(db_copy)
 
-        Zip::File.open(path.to_s, create: true) do |zip|
-          zip.add("db/#{database_path.basename}", db_copy)
-          add_blobs(zip)
+      Tempfile.create([ ".backup-zip-", ".zip" ], path.dirname) do |temp|
+        Zip::OutputStream.open(temp.path) do |zip|
+          zip.put_next_entry("db/#{database_path.basename}")
+          IO.copy_stream(db_copy, zip)
+          BackupBlobs.each(db_copy) { |blob| add_blob(zip, blob) }
         end
+        temp.fsync
+        # rename と違い、先に作成された同名のバックアップを上書きしない。
+        File.link(temp.path, path)
       end
-    rescue StandardError
-      FileUtils.rm_f(path)
-      raise
     end
     self
+  rescue Errno::EEXIST
+    raise Error, "#{path} はすでにあります。別の出力先を指定してください"
+  rescue BackupBlobs::Error, SQLite3::Exception, SystemCallError, Zip::Error => e
+    raise Error, "バックアップを作れません: #{e.message}"
   end
 
   private
@@ -67,19 +73,26 @@ class BackupArchive
     end
   end
 
-  def add_blobs(zip)
-    ActiveStorage::Blob.find_each do |blob|
-      service = blob.service
-      raise Error, "Disk 以外のサービス（#{blob.service_name}）のファイルは退避できません" unless service.respond_to?(:path_for)
+  def add_blob(zip, blob)
+    raise Error, "ファイルが見つからない blob: #{blob.key}" unless blob.path.file?
 
-      file = Pathname(service.path_for(blob.key))
-      unless file.exist?
-        missing_blob_keys << blob.key
-        next
+    checksum = Digest::MD5.new
+    size = 0
+    zip.put_next_entry(blob.zip_path)
+    blob.path.open("rb") do |file|
+      while (chunk = file.read(64.kilobytes))
+        zip.write(chunk)
+        checksum.update(chunk)
+        size += chunk.bytesize
       end
-
-      zip.add("active_storage/#{blob.service_name}/#{file.relative_path_from(service.root)}", file.to_s)
-      @blob_count += 1
     end
+
+    unless size == blob.byte_size && checksum.base64digest == blob.checksum
+      raise Error, "checksum が一致しない blob: #{blob.key}"
+    end
+
+    @blob_count += 1
+  rescue Errno::ENOENT
+    raise Error, "ファイルが見つからない blob: #{blob.key}"
   end
 end

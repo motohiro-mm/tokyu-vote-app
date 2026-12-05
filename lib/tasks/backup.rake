@@ -8,9 +8,6 @@ namespace :backup do
     puts "zip を作りました: #{archive.path}"
     puts "  DB: #{archive.database_path}"
     puts "  Active Storage のファイル: #{archive.blob_count} 件"
-    if archive.missing_blob_keys.any?
-      warn "  ファイルが見つからず入れられなかった blob: #{archive.missing_blob_keys.size} 件（#{archive.missing_blob_keys.join(', ')}）"
-    end
   rescue BackupArchive::Error => e
     abort e.message
   end
