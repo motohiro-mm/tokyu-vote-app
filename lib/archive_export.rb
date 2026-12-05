@@ -56,10 +56,11 @@ class ArchiveExport
     new(event, **)
   end
 
-  # 前回書き出した日時。まだ書き出していなければ nil
+  # 前回書き出した日時。まだ書き出していなければ nil。
+  # ファイルの更新時刻はサーバーの時刻帯（本番のコンテナは UTC）で返るため、画面にそのまま出しても日本時間になるようアプリの時刻帯に直す
   def self.exported_at(event, root: default_root)
     dir = Pathname(root).join(event.slug.to_s)
-    dir.mtime if event.slug.present? && dir.directory?
+    dir.mtime.in_time_zone if event.slug.present? && dir.directory?
   end
 
   # 書き出せるかは「結果を公開しているか」だけで決め、終了（アーカイブへの転送）とは切り離す

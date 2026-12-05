@@ -191,7 +191,7 @@ RSpec.describe ArchiveExport do
     allow(ArchivePagesController).to receive(:render) do
       raise ArgumentError, "壊れたテンプレート"
     rescue ArgumentError
-      raise ActionView::Template::Error, "events/show"
+      raise ActionView::Template::Error, "archive_pages/results"
     end
 
     expect { export }.to raise_error(ActionView::Template::Error) { |error| expect(error.cause).to be_a(ArgumentError) }
@@ -241,7 +241,10 @@ RSpec.describe ArchiveExport do
 
     export
 
-    expect(described_class.exported_at(event, root: root)).to be_within(1.minute).of(Time.current)
+    exported_at = described_class.exported_at(event, root: root)
+    expect(exported_at).to be_within(1.minute).of(Time.current)
+    # サーバーの時刻帯が UTC でも、管理画面には日本時間で出す
+    expect(exported_at.time_zone.name).to eq "Asia/Tokyo"
   end
 
   it "存在しない slug ではエラーにする" do
