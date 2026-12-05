@@ -61,14 +61,17 @@ RSpec.describe ArchiveExport do
   end
 
   it "票もコメントも付かなかったエントリーと LT も、結果のページに並べて個別の結果へ飛べるようにする" do
-    entry = create(:entry, event: event, category: food, title: "票の無い唐揚げ")
-    talk = create(:talk, event: event, title: "票の無い話")
+    entry = create(:entry, event: event, category: food, title: "票の無い唐揚げ", description: "二度揚げです")
+    talk = create(:talk, event: event, title: "票の無い話", description: "5分で話します")
 
     export
 
     doc = Nokogiri::HTML(root.join("17/results.html").read)
     expect(doc.at_css(%(#food a[href="entries/#{entry.id}/result"]))&.text).to eq "票の無い唐揚げ"
     expect(doc.at_css(%(#talk a[href="talks/#{talk.id}/result"]))&.text).to eq "票の無い話"
+    # 個別のページを開かなくても何を出したか分かるよう、説明も一覧に出す
+    expect(doc.at_css("#food").text).to include("二度揚げです")
+    expect(doc.at_css("#talk").text).to include("5分で話します")
     # エントリーの無い部門は、空であることが分かるようにする
     expect(doc.at_css("#drink").text).to include("エントリーはありませんでした。")
   end

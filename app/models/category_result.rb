@@ -1,7 +1,7 @@
 # 管理画面・参加者向けの結果画面・投票対象ごとの結果で同じ内容を出すため、1イベント × 1部門の結果をここで組み立てる。
 class CategoryResult
   # 結果画面に並べる投票対象。Entry と Talk で持っている項目が違うため揃えて渡す
-  Target = Data.define(:id, :title, :name, :image, :comments)
+  Target = Data.define(:id, :title, :name, :description, :image, :comments)
   # 結果画面では小さく並べ、押したら大きい写真で拡大表示するため、両方の大きさを組にして渡す
   Image = Data.define(:thumbnail, :display)
   # 画面に並べるランキングの1行。集計の行（Votable::RankingRow）に、単品王の作品を見分けるためのサムネイルを足したもの
@@ -80,6 +80,7 @@ class CategoryResult
         id: entry.id,
         title: entry.title,
         name: entry.user.name,
+        description: entry.description,
         # 結果一覧では見分けがつけば十分なので1枚目だけを出し、ほかの写真は詳細画面で見せる
         image: entry.display_images(:thumbnail).zip(entry.display_images).first&.then { |thumbnail, display| Image.new(thumbnail:, display:) },
         comments: comments.fetch(entry.id, [])
@@ -91,7 +92,8 @@ class CategoryResult
     comments = comments_by(TalkVote.in_event(event), :talk_id)
 
     event.talks.votable.order(:id).map do |talk|
-      Target.new(id: talk.id, title: talk.title, name: talk.user_name, image: nil, comments: comments.fetch(talk.id, []))
+      Target.new(id: talk.id, title: talk.title, name: talk.user_name, description: talk.description, image: nil,
+                 comments: comments.fetch(talk.id, []))
     end
   end
 

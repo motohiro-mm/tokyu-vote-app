@@ -1,13 +1,12 @@
-<%# アーカイブはコメントの無いものも含めて全部を、PC では横にも並べるため、並べる対象・空のときの文言・並べ方を渡せるようにする %>
-<% targets = local_assigns.fetch(:targets) { result.targets } %>
+<% targets = result.targets %>
 <% if targets.empty? %>
-  <p class="mb-8 text-sm text-tokyu-ink-soft"><%= local_assigns.fetch(:empty_message, "コメントはありませんでした。") %></p>
+  <p class="mb-8 text-sm text-tokyu-ink-soft">コメントはありませんでした。</p>
 <% else %>
-  <ul class="<%= local_assigns.fetch(:list_class, "mb-8 space-y-4") %>">
+  <ul class="mb-8 space-y-4">
     <% targets.each do |target| %>
       <li class="card">
         <%# 主役はコメントなので、写真はランキングと同じ 56px にして見分けがつけば十分とする %>
-        <div class="mb-4 flex items-center gap-4 last:mb-0">
+        <div class="mb-4 flex items-center gap-4">
           <% if (image = target.image) %>
             <%= render "shared/zoomable_image", src: image.thumbnail, full_src: url_for(image.display), alt: target.title,
                                                 image_class: "size-14 rounded-lg border-2 border-tokyu-ink object-cover" %>
@@ -17,13 +16,11 @@
             <p class="text-sm break-words text-tokyu-ink-soft"><%= target.name %></p>
           </div>
         </div>
-        <% if target.comments.any? %>
-          <ul class="space-y-2">
-            <% target.comments.each do |comment| %>
-              <li class="whitespace-pre-wrap break-words rounded-xl bg-tokyu-blue-light px-4 py-2 text-sm"><%= comment %></li>
-            <% end %>
-          </ul>
-        <% end %>
+        <ul class="space-y-2">
+          <% target.comments.each do |comment| %>
+            <li class="whitespace-pre-wrap break-words rounded-xl bg-tokyu-blue-light px-4 py-2 text-sm"><%= comment %></li>
+          <% end %>
+        </ul>
       </li>
     <% end %>
   </ul>
