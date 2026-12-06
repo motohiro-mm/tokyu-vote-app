@@ -5,8 +5,9 @@ class ArchivePagesController < ActionController::Base
   # include_all_helpers で全コントローラに入ると通常の画面の URL まで書き換わるため、
   # app/helpers ではなくここに置き、このコントローラだけに入れる
   module Paths
-    def event_path(_slug, **)
-      archive_prefix.presence || "./"
+    # 公開パスの /archives/<slug>/ から 2 階層上がサイトのトップ
+    def archive_site_root_path
+      "#{archive_prefix}../../"
     end
 
     def event_results_path(_slug, category: nil, **)

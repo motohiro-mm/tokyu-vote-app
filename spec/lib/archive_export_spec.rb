@@ -88,6 +88,10 @@ RSpec.describe ArchiveExport do
       html = File.read(file)
       expect(html).to include('<meta charset="utf-8">'), file
       expect(html).not_to match(%r{/events/|/rails/|<form|csrf-token|importmap}), file
+
+      path = Pathname(file).relative_path_from(root)
+      logo_link = Nokogiri::HTML(html).at_css("header a")["href"]
+      expect(URI.join("https://example.org/archives/#{path}", logo_link).path).to eq("/")
     end
 
     # 部門へ進むだけのトップは置かず、回の入口でも結果のページと同じものを見せる
