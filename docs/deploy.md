@@ -225,7 +225,7 @@ bin/kamal app exec -d production --reuse 'rm storage/backups/<ファイル名>.z
 
 ## 結果を HTML に書き出す（アーカイブ）
 
-結果を公開した回（状態が「結果公開」か「終了」）を、静的な HTML 一式として書き出す（`lib/archive_export.rb`）。書き出したフォルダを Cloudflare Workers の静的配信に置くと、`/archives/<slug>/` で公開できる。
+結果を公開した回（状態が「結果公開」か「終了」）を、静的な HTML 一式として書き出す（`lib/archive_export.rb`）。書き出したフォルダをリポジトリの `archives/<slug>/` に入れる。
 
 書き出しは状態の変更とは別の操作で、状態は変わらない。管理画面のイベント詳細の「HTML に書き出す」から行う。手元ではコマンドでもよい（先に Tailwind の CSS をビルドする）。
 
@@ -243,8 +243,19 @@ bin/rails "export:archive[<slug>]"
 | `talks/<id>/result.html` | `/archives/<slug>/talks/<id>/result` |
 | `assets/` | CSS・JS・ロゴ・画像の縮小版（元ファイルは入れない） |
 
-リンクと画像はすべて相対パスにしている。Workers は `/archives/<slug>/results` への要求に `results.html` をそのまま返すため、ファイル名は URL の末尾に `.html` を付けた形にしている。
-
-**転送との関係**: 今は、状態を「終了」にした回の `/events/<slug>/...` を Rails が `/archives/<slug>/...` へ転送する。書き出しはこの転送とは独立しているが、先に終了にすると転送先がまだ無くて 404 になる。「結果公開」のまま書き出す → Workers に置いて `/archives/<slug>/` を開けるか確かめる → 転送を始める（今は「終了」にする）、の順で行う。
+リンクと画像は相対パスになっている。Cloudflare Pages は `/archives/<slug>/results` で `results.html` を配信する。
 
 DB だけを戻して `storage/` を戻していないと、画像のファイルが見つからずに止まる（前回の書き出しはそのまま残る）。手元で書き出すときは、DB と画像の両方を戻してから行う。
+
+## イベント期間外の静的サイト
+
+Cloudflare Pages で `/` に案内ページ、`/archives/<slug>/` に各回の結果を配信する。旧 `/events/<slug>/...` は Pages の `_redirects` で `/archives/<slug>/...` へ転送する。Rails の稼働中も、イベントを「終了」にすると Rails が同じ URL へ転送するため、先に転送先で結果が読めることを確認する。
+
+Cloudflare Pages に渡すファイルは、リポジトリルートから次のようにまとめる。
+
+```bash
+archive_upload_dir=$(mktemp -d)
+cp -R index.html 404.html _redirects archives "$archive_upload_dir/"
+```
+
+承認後、このディレクトリを Cloudflare Pages に Direct Upload する。Pages の URL で案内・結果・旧 URL の転送を確認してから、`tokyu-ranking.3arc.dev` を切り替える。本番ドメインで同じ確認が通ってから投票アプリを停止する。
