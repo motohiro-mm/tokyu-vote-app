@@ -1,9 +1,11 @@
 <%# 管理画面の集計は参加者向けの詳細画面へ送る必要がないため、result を渡されたときだけ投票対象ごとの結果へリンクする %>
 <% result = local_assigns[:result] %>
+<%# アーカイブは部門の見出しの下に入れ子で置くため、見出しの段を呼び出し側で変えられるようにする %>
+<% heading = local_assigns.fetch(:heading, :h3) %>
 <%# 写真のある作品が1つでもあれば、写真の無い行も同じ幅を空けて作品名の位置を揃える %>
 <% show_thumbnails = rows.any?(&:thumbnail) %>
 <section>
-  <h3 class="mb-2 text-sm font-extrabold"><%= title %></h3>
+  <%= content_tag heading, title, class: "mb-2 text-sm font-extrabold" %>
 
   <% if rows.empty? %>
     <p class="text-sm text-tokyu-ink-soft">まだ票がありません。</p>

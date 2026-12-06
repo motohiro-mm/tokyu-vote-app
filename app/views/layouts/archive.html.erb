@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="ja">
+  <head>
+    <%# 静的に配ると Rails が付けていた Content-Type の charset が無くなり文字化けするため、HTML 側で宣言する %>
+    <meta charset="utf-8">
+    <title><%= content_for(:title) || "Tokyu.rb" %></title>
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="description" content="TokyuRuby会議の投票結果のアーカイブ">
+
+    <link rel="icon" href="<%= archive_asset_path("tokyu-rb-logo.png") %>" type="image/png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;700&family=M+PLUS+Rounded+1c:wght@400;700;800&display=swap">
+    <link rel="stylesheet" href="<%= archive_asset_path("archive.css") %>">
+    <%# サーバーを止めた後も動くよう、importmap・Turbo・Stimulus は読まず、拡大表示などは素の JS で行う %>
+    <script src="<%= archive_asset_path("archive.js") %>" defer></script>
+  </head>
+
+  <body class="flex min-h-screen flex-col bg-dots font-sans text-tokyu-ink">
+    <%# 通常の画面（max-w-3xl）は会場のスマホ向けだが、アーカイブは後から PC で見返すことも多いので、左右が空きすぎないよう広げる %>
+    <%# ログイン・マイページ・管理画面はアーカイブに無いので、ロゴだけを出す %>
+    <header class="mb-8 border-b-3 border-tokyu-ink bg-tokyu-blue text-tokyu-ink">
+      <div class="mx-auto flex w-full max-w-5xl items-center gap-2 px-4 py-2 sm:px-6">
+        <a href="<%= event_path(nil) %>" class="flex shrink-0 items-center gap-2">
+          <img src="<%= archive_asset_path("tokyu-rb-logo.png") %>" alt="" class="size-10 sm:size-12">
+          <span class="font-display text-lg font-bold sm:text-xl">Tokyu.rb</span>
+        </a>
+      </div>
+    </header>
+
+    <%# 1 枚だけの写真は本文の幅いっぱいに出るため、広げた本文では画面を埋めて作品名が隠れてしまう。
+        押せば拡大できるので、作品名や説明と一緒に見える大きさに抑える（スマホの幅では変わらない） %>
+    <main class="mx-auto mb-12 w-full max-w-5xl flex-1 px-4 sm:px-6 [&_.entry-photo]:max-w-lg">
+      <%= yield %>
+    </main>
+
+    <%# サーバーを止めた後も問い合わせを受けられるよう、主催のメーリングリストを連絡先にする。
+        アドレスは収集されて迷惑メールが届かないよう、@ を _at_ と書きリンクにもしない %>
+    <footer class="px-4 py-4 text-center text-[11px] text-tokyu-ink/60">
+      掲載内容に関するお問い合わせは、tokyurubykaigi_at_googlegroups.comまでメールにてご連絡ください。
+    </footer>
+
+    <%# 会場ではスマホで片手で見るため、×ボタンだけでなく画面のどこを押しても閉じる（layouts/application と同じ） %>
+    <dialog class="m-auto max-h-none max-w-none overflow-visible bg-transparent p-0 backdrop:bg-tokyu-ink/85"
+            aria-label="拡大した写真"
+            data-lightbox-target="dialog">
+      <button type="button" aria-label="閉じる"
+              class="absolute right-0 bottom-full mb-2 flex size-12 cursor-pointer items-center justify-center rounded-full border-3 border-tokyu-ink bg-white text-2xl font-extrabold text-tokyu-ink shadow-sticker focus:outline-none focus-visible:ring-4 focus-visible:ring-tokyu-blue/40">
+        ×
+      </button>
+      <img alt="" class="max-h-[80dvh] max-w-[92vw] rounded-xl border-3 border-white object-contain" data-lightbox-target="image">
+    </dialog>
+  </body>
+</html>

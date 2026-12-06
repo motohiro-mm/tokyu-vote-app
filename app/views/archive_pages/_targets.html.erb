@@ -1,0 +1,32 @@
+<%# 通常の結果画面（results/_targets）はコメントの付いたものだけを並べるが、アーカイブはその回に何が出たかの記録でもあるため、
+    順位にもコメントにも出てこないものを含めて全部を、説明と一緒に並べる %>
+<% if targets.empty? %>
+  <p class="text-sm text-tokyu-ink-soft"><%= empty_message %></p>
+<% else %>
+  <ul class="space-y-4">
+    <% targets.each do |target| %>
+      <li class="card">
+        <div class="mb-4 flex items-center gap-4 last:mb-0">
+          <% if (image = target.image) %>
+            <%= render "shared/zoomable_image", src: image.thumbnail, full_src: url_for(image.display), alt: target.title,
+                                                image_class: "size-14 rounded-lg border-2 border-tokyu-ink object-cover" %>
+          <% end %>
+          <div class="min-w-0 flex-1">
+            <p class="mb-2 break-words"><%= link_to target.title, target_result_path(result, target.id), class: "text-link" %></p>
+            <p class="text-sm break-words text-tokyu-ink-soft"><%= target.name %></p>
+          </div>
+        </div>
+        <% if target.description.present? %>
+          <p class="mb-4 whitespace-pre-wrap break-words text-sm last:mb-0"><%= target.description %></p>
+        <% end %>
+        <% if target.comments.any? %>
+          <ul class="space-y-2">
+            <% target.comments.each do |comment| %>
+              <li class="whitespace-pre-wrap break-words rounded-xl bg-tokyu-blue-light px-4 py-2 text-sm"><%= comment %></li>
+            <% end %>
+          </ul>
+        <% end %>
+      </li>
+    <% end %>
+  </ul>
+<% end %>
