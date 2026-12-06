@@ -225,7 +225,7 @@ bin/kamal app exec -d production --reuse 'rm storage/backups/<ファイル名>.z
 
 ## 結果を HTML に書き出す（アーカイブ）
 
-結果を公開した回（状態が「結果公開」か「終了」）を、静的な HTML 一式として書き出す（`lib/archive_export.rb`）。書き出したフォルダをリポジトリの `archives/<slug>/` に入れる。
+結果を公開した回（状態が「結果公開」か「終了」）を、静的な HTML 一式として書き出す（`lib/archive_export.rb`）。書き出したフォルダをリポジトリの `archive-site/archives/<slug>/` に入れる。
 
 書き出しは状態の変更とは別の操作で、状態は変わらない。管理画面のイベント詳細の「HTML に書き出す」から行う。手元ではコマンドでもよい（先に Tailwind の CSS をビルドする）。
 
@@ -249,13 +249,12 @@ DB だけを戻して `storage/` を戻していないと、画像のファイ�
 
 ## イベント期間外の静的サイト
 
-Cloudflare Pages で `/` に案内ページ、`/archives/<slug>/` に各回の結果を配信する。旧 `/events/<slug>/...` は Pages の `_redirects` で `/archives/<slug>/...` へ転送する。Rails の稼働中も、イベントを「終了」にすると Rails が同じ URL へ転送するため、先に転送先で結果が読めることを確認する。
+Cloudflare Pages の公開ディレクトリは `archive-site/`。直下の `index.html` は `/` に、各回のアーカイブは `/archives/<slug>/` に配信する。旧 `/events/<slug>/...` は `archive-site/_redirects` で `/archives/<slug>/...` へ転送する。Rails の稼働中も、イベントを「終了」にすると Rails が同じ URL へ転送するため、先に転送先で結果が読めることを確認する。
 
-Cloudflare Pages に渡すファイルは、リポジトリルートから次のようにまとめる。
+承認後、リポジトリルートから `archive-site/` を Direct Upload する。
 
 ```bash
-archive_upload_dir=$(mktemp -d)
-cp -R index.html 404.html _redirects archives "$archive_upload_dir/"
+npx wrangler pages deploy archive-site
 ```
 
-承認後、このディレクトリを Cloudflare Pages に Direct Upload する。Pages の URL で案内・結果・旧 URL の転送を確認してから、`tokyu-ranking.3arc.dev` を切り替える。本番ドメインで同じ確認が通ってから投票アプリを停止する。
+Pages の URL で案内・結果・旧 URL の転送を確認してから、`tokyu-ranking.3arc.dev` を切り替える。本番ドメインで同じ確認が通ってから投票アプリを停止する。
