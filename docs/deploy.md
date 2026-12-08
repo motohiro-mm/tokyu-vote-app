@@ -251,26 +251,10 @@ DB だけを戻して `storage/` を戻していないと、画像のファイ�
 
 Cloudflare Pages の公開ディレクトリは `archive-site/`。直下の `index.html` は `/` に、各回のアーカイブは `/archives/<slug>/` に配信する。旧 `/events/<slug>/...` は `archive-site/_redirects` で `/archives/<slug>/...` へ転送する。Rails の稼働中も、イベントを「終了」にすると Rails が同じ URL へ転送するため、先に転送先で結果が読めることを確認する。
 
-承認後、リポジトリルートから `archive-site/` を Direct Upload する。
+承認後、Cloudflare Pages のダッシュボードから `archive-site/` をフォルダとして Direct Upload する。ZIP でアップロードする場合は、ZIP の直下に `index.html` と `_redirects` が来るようにまとめる。Wrangler を使う場合はリポジトリルートで実行する。
 
 ```bash
 npx wrangler pages deploy archive-site
 ```
 
 Pages の URL で案内・結果・旧 URL の転送を確認してから、`tokyu-ranking.3arc.dev` を切り替える。本番ドメインで同じ確認が通ってから投票アプリを停止する。
-
-### Cloudflare Pages の GitHub 連携
-
-リポジトリ所有者が GitHub で **Cloudflare Workers & Pages** アプリを `motohiro-mm/tokyu-vote-app` に許可する。Cloudflare Pages の GitHub 連携で同リポジトリを選ぶ。
-
-Pages の設定は次のとおり。ビルド済みの静的ファイルを配信する。
-
-| 設定 | 値 |
-|---|---|
-| Production branch | `main` |
-| Framework preset | None |
-| Build command | 空欄 |
-| Build output directory | `archive-site` |
-| Build watch paths の Include paths | `archive-site/*` |
-
-`main` の `archive-site/` が変わると、Cloudflare Pages が自動公開する。初回は Pages の URL で表示と旧 URL の転送を確認してから、カスタムドメインを接続する。
