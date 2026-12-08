@@ -249,11 +249,9 @@ DB だけを戻して `storage/` を戻していないと、画像のファイ�
 
 ## イベント期間外の静的サイト
 
-Cloudflare Pages の公開ディレクトリは `archive-site/`。直下の `index.html` は `/` に、各回のアーカイブは `/archives/<slug>/` に配信する。`archive-site/_worker.js` は Basic 認証の後で、旧 `/events/<slug>/...` を `/archives/<slug>/...` へ転送する。Rails の稼働中も、イベントを「終了」にすると Rails が同じ URL へ転送するため、先に転送先で結果が読めることを確認する。
+Cloudflare Pages の公開ディレクトリは `archive-site/`。直下の `index.html` は `/` に、各回のアーカイブは `/archives/<slug>/` に配信する。旧 `/events/<slug>/...` は `archive-site/_redirects` で `/archives/<slug>/...` へ転送する。Rails の稼働中も、イベントを「終了」にすると Rails が同じ URL へ転送するため、先に転送先で結果が読めることを確認する。
 
-アップロード前に Pages の **Settings → Variables and Secrets** で、本番のシークレット `ARCHIVE_BASIC_AUTH` に認証情報を `ユーザー名:パスワード` の形式（ASCII）で登録する。
-
-承認後、`archive-site/` をダッシュボードからアップロードするか、リポジトリルートで Wrangler を使う。
+承認後、リポジトリルートから `archive-site/` を Direct Upload する。
 
 ```bash
 npx wrangler pages deploy archive-site
