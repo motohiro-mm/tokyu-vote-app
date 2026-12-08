@@ -258,3 +258,14 @@ npx wrangler pages deploy archive-site
 ```
 
 Pages の URL で案内・結果・旧 URL の転送を確認してから、`tokyu-ranking.3arc.dev` を切り替える。本番ドメインで同じ確認が通ってから投票アプリを停止する。
+
+### GitHub Actions からの自動公開
+
+`main` の `archive-site/` または公開ワークフローが更新されると、**Deploy Archive** が既存の Cloudflare Pages プロジェクト `tokyu-ranking` に公開する。
+
+初回公開前にリポジトリ所有者が GitHub Environment `archive-production` を作り、デプロイ元のブランチを `main` に限定して、次の値を登録する。
+
+| 種類 | 名前 | 値 |
+|---|---|---|
+| Secret | `CLOUDFLARE_API_TOKEN` | 対象アカウントの `Cloudflare Pages: Edit` 権限の API トークン |
+| Variable | `CLOUDFLARE_ACCOUNT_ID` | `tokyu-ranking` がある Cloudflare アカウント ID |
