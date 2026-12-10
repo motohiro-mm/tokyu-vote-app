@@ -1,0 +1,5 @@
+/events /archives/ 302
+/events/ /archives/ 302
+/archives / 302
+/archives/ / 302
+/events/* /archives/:splat 302

@@ -21,7 +21,7 @@
     <%# ログイン・マイページ・管理画面はアーカイブに無いので、ロゴだけを出す %>
     <header class="mb-8 border-b-3 border-tokyu-ink bg-tokyu-blue text-tokyu-ink">
       <div class="mx-auto flex w-full max-w-5xl items-center gap-2 px-4 py-2 sm:px-6">
-        <a href="<%= event_path(nil) %>" class="flex shrink-0 items-center gap-2">
+        <a href="<%= archive_site_root_path %>" class="flex shrink-0 items-center gap-2">
           <img src="<%= archive_asset_path("tokyu-rb-logo.png") %>" alt="" class="size-10 sm:size-12">
           <span class="font-display text-lg font-bold sm:text-xl">Tokyu.rb</span>
         </a>

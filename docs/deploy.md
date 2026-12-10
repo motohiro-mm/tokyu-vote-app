@@ -225,7 +225,7 @@ bin/kamal app exec -d production --reuse 'rm storage/backups/<ファイル名>.z
 
 ## 結果を HTML に書き出す（アーカイブ）
 
-結果を公開した回（状態が「結果公開」か「終了」）を、静的な HTML 一式として書き出す（`lib/archive_export.rb`）。書き出したフォルダを Cloudflare Workers の静的配信に置くと、`/archives/<slug>/` で公開できる。
+結果を公開した回（状態が「結果公開」か「終了」）を、静的な HTML 一式として書き出す（`lib/archive_export.rb`）。書き出したフォルダをリポジトリの `archive-site/archives/<slug>/` に入れる。
 
 書き出しは状態の変更とは別の操作で、状態は変わらない。管理画面のイベント詳細の「HTML に書き出す」から行う。手元ではコマンドでもよい（先に Tailwind の CSS をビルドする）。
 
@@ -243,8 +243,50 @@ bin/rails "export:archive[<slug>]"
 | `talks/<id>/result.html` | `/archives/<slug>/talks/<id>/result` |
 | `assets/` | CSS・JS・ロゴ・画像の縮小版（元ファイルは入れない） |
 
-リンクと画像はすべて相対パスにしている。Workers は `/archives/<slug>/results` への要求に `results.html` をそのまま返すため、ファイル名は URL の末尾に `.html` を付けた形にしている。
-
-**転送との関係**: 今は、状態を「終了」にした回の `/events/<slug>/...` を Rails が `/archives/<slug>/...` へ転送する。書き出しはこの転送とは独立しているが、先に終了にすると転送先がまだ無くて 404 になる。「結果公開」のまま書き出す → Workers に置いて `/archives/<slug>/` を開けるか確かめる → 転送を始める（今は「終了」にする）、の順で行う。
+リンクと画像は相対パスになっている。Cloudflare Pages は `/archives/<slug>/results` で `results.html` を配信する。
 
 DB だけを戻して `storage/` を戻していないと、画像のファイルが見つからずに止まる（前回の書き出しはそのまま残る）。手元で書き出すときは、DB と画像の両方を戻してから行う。
+
+## イベント期間外の静的サイト
+
+Cloudflare Pages の公開ディレクトリは `archive-site/`。直下の `index.html` は `/` に、各回のアーカイブは `/archives/<slug>/` に配信する。旧 `/events/<slug>/...` は `archive-site/_redirects` で `/archives/<slug>/...` へ転送する。Rails の稼働中も、イベントを「終了」にすると Rails が同じ URL へ転送するため、先に転送先で結果が読めることを確認する。
+
+更新は [Cloudflare Pages の `tokyu-ranking` プロジェクト](https://dash.cloudflare.com/73b61861899f6b5116e33bc984625b85/pages/view/tokyu-ranking) に手動で Direct Upload する。GitHub の `main` にマージしても、デプロイは自動では実行されない。通常の更新では、既存プロジェクトの **Production** デプロイを更新する。
+
+### 1. アップロード用の ZIP を作る
+
+公開するコミットをチェックアウトし、リポジトリルートで実行する。`HEAD:archive-site` は、そのコミットに含まれる静的サイト全体を指す。既存の回も含めて毎回まとめてアップロードする。
+
+```bash
+archive_commit=$(git rev-parse HEAD) &&
+archive_upload_dir=$(mktemp -d) &&
+archive_zip="$archive_upload_dir/tokyu-ranking-${archive_commit}.zip" &&
+git archive --format=zip --output="$archive_zip" "${archive_commit}:archive-site" &&
+unzip -tq "$archive_zip" &&
+unzip -Z1 "$archive_zip" &&
+printf 'Upload ZIP: %s\n' "$archive_zip"
+```
+
+一覧で ZIP の直下に `index.html`、`404.html`、`_redirects` があり、各回のファイルが `archives/<slug>/` にあることを確認する。`archive-site/` 自体を包む階層は作らない。
+
+### 2. Cloudflare Pages にアップロードする
+
+1. 本番公開の承認を得る。承認を求めるときは、対象プロジェクト `tokyu-ranking`、対象ドメイン `tokyu-ranking.3arc.dev`、公開するコミットと変更内容を示す。
+2. Cloudflare にログインし、**Workers & Pages → tokyu-ranking → デプロイ** を開く。現在の **Production** のデプロイIDまたは詳細ページのURLを控える。
+3. **デプロイを作成する（Create deployment）** を押し、**プロダクション（Production）** を選ぶ。
+4. ZIP 用のファイル選択ボタン（日本語UIでは **完全なコンテンツ**）から、手順1で表示されたパスのZIPを選ぶ。
+5. すべてのファイルがアップロードされたことを確認し、**保存してデプロイする（Save and deploy）** を押す。成功画面が出たら **デプロイ** 一覧で新しい版が **Production** になったことを確認し、デプロイIDを控える。
+
+### 3. 本番を確認する
+
+| 確認先 | 期待する結果 |
+|---|---|
+| `https://tokyu-ranking.3arc.dev/` | 認証なしで `200`。更新した回へのリンクがある |
+| `/archives/<slug>/` と画像・詳細ページ | `200`。結果と画像が表示される |
+| `/events/<slug>/results?category=food` | クエリを保ったまま `/archives/<slug>/results?category=food` へ `302` |
+
+ブラウザーでトップから更新した回に移動し、ロゴでトップに戻れることも確認する。旧URLの転送は `curl -sS -D - -o /dev/null 'https://tokyu-ranking.3arc.dev/events/tqrk17/results?category=food'` のように、転送を追わずに `Location` を見る。
+
+切り戻す場合は、本番作業の承認範囲を確認し、**デプロイ → 全デプロイ** で控えた版の **その他の操作 → このデプロイにロールバック（Rollback to this deployment）** を選ぶ。切り戻し後も同じURLを確認する。 [Cloudflare Pages のロールバック](https://developers.cloudflare.com/pages/configuration/rollbacks/)
+
+初回の切り替えでは、Pages のURLで案内・結果・旧URLの転送を確認してから、`tokyu-ranking.3arc.dev` を Pages に接続する。投票アプリの停止は、本番ドメインで確認が通った後に行う。
